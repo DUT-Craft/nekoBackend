@@ -18,10 +18,19 @@ import top.foxball.nekobackend.shared.ResponseBuilder
 
 @Order(2)
 @RestControllerAdvice
+/**
+ * 全局异常处理器。
+ *
+ * 将 Controller 层抛出的常见异常统一转换为项目标准的 [Response] 响应结构，
+ * 避免框架默认异常信息直接暴露给客户端。
+ */
 class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(this.javaClass)
     private val builder = ResponseBuilder()
 
+    /**
+     * 处理业务异常，沿用异常中携带的业务状态码与提示信息。
+     */
     @ExceptionHandler(BusinessException::class)
     fun onBusinessException(ex: BusinessException): ResponseEntity<Response> {
         return builder.status(ex.status)
@@ -29,6 +38,9 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 处理请求方法不支持的异常，例如对只支持 GET 的接口发起 POST 请求。
+     */
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
     fun onHttpRequestMethodNotSupportedException(ex: HttpRequestMethodNotSupportedException): ResponseEntity<Response> {
         return builder.badRequest()
@@ -36,11 +48,17 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 处理资源或路由不存在的异常，统一返回 404 响应。
+     */
     @ExceptionHandler(NoResourceFoundException::class, NoHandlerFoundException::class)
     fun onNoResourceOrHandlerFoundException(): ResponseEntity<Response> {
         return builder.notFound().build()
     }
 
+    /**
+     * 处理缺少必填请求参数的异常。
+     */
     @ExceptionHandler(MissingServletRequestParameterException::class)
     fun onMissingServletRequestParameterException(ex: MissingServletRequestParameterException): ResponseEntity<Response> {
         return builder.badRequest()
@@ -48,6 +66,9 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 处理缺少必填请求头的异常。
+     */
     @ExceptionHandler(MissingRequestHeaderException::class)
     fun onMissingRequestHeaderException(ex: MissingRequestHeaderException): ResponseEntity<Response> {
         return builder.badRequest()
@@ -55,6 +76,9 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 处理请求参数类型转换失败的异常。
+     */
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun onMethodArgumentTypeMismatchException(ex: MethodArgumentTypeMismatchException): ResponseEntity<Response> {
         return builder.badRequest()
@@ -62,6 +86,9 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 处理非法参数异常，并记录警告日志以便排查调用方传参问题。
+     */
     @ExceptionHandler(IllegalArgumentException::class)
     fun onIllegalArgumentException(ex: IllegalArgumentException?): ResponseEntity<Response> {
         log.warn("Illegal argument access happened: ", ex)
@@ -70,6 +97,9 @@ class GlobalExceptionHandler {
             .build()
     }
 
+    /**
+     * 兜底处理未被前面方法捕获的异常，记录错误日志后返回统一的服务器异常响应。
+     */
     @ExceptionHandler(Exception::class)
     fun onException(req: HttpServletRequest, ex: Exception?): ResponseEntity<Response> {
         log.error("Got an exception while process request: {}", req.requestURI, ex)
