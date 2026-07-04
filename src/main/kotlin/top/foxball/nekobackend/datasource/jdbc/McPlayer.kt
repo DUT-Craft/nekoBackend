@@ -7,9 +7,8 @@ import jakarta.persistence.*
     name = "mc_player",
     indexes = [
         Index(name = "idx_mc_player_user_id", columnList = "user_id"),
-        Index(name = "idx_mc_player_server_id", columnList = "minecraft_java_server_id"),
         Index(name = "idx_mc_player_uuid", columnList = "uuid"),
-        Index(name = "idx_mc_player_name", columnList = "name"),
+        Index(name = "idx_mc_player_name", columnList = "display_name"),
         Index(name = "idx_mc_player_status", columnList = "status"),
     ],
 )
