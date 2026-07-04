@@ -140,7 +140,9 @@ class MindServiceImpl(
         return Mind().also {
             it.title = requireText(title, "想法标题不能为空", MAX_TITLE_LENGTH, "想法标题不能超过 $MAX_TITLE_LENGTH 个字符")
             it.nickName = normalizeNullableText(nickName, MAX_NICK_NAME_LENGTH, "提交者昵称不能超过 $MAX_NICK_NAME_LENGTH 个字符")
-            it.status = status ?: MindStatus.PENDING
+            // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
+            // 强制进入待审核，避免投稿者绕过审核直接以 APPROVED 上架。
+            it.status = MindStatus.PENDING
             it.content = normalizeNullableText(content)
             it.mcId = normalizeNullableText(mcId, MAX_MC_ID_LENGTH, "提交者 Minecraft ID 不能超过 $MAX_MC_ID_LENGTH 个字符")
         }

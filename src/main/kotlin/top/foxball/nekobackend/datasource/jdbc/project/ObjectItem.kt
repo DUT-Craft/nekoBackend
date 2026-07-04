@@ -95,11 +95,20 @@ enum class ObjectItemStatus {
     /** 待审核。 */
     PENDING,
 
+    /** 审核通过。 */
+    APPROVED,
+
     /** 审核未通过。 */
     REJECTED,
 
     /** 已删除。 */
     DELETED,
+
+    /** 筹备中。 */
+    PREPARING,
+
+    /** 招募中。 */
+    RECRUITING,
 
     /** 制作中。 */
     IN_PROGRESS,

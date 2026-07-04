@@ -50,10 +50,8 @@ class SecurityConfig(
                         "/api/auth/login",
                         "/api/auth/register",
                         "/api/auth/email-code/register",
-                        "/api/project/object-items",
-                        "/api/project/minds"
-                    )
-                    .permitAll()
+                        "/api/project/**",
+                    ).permitAll()
                     .requestMatchers("/file/**").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                     .anyRequest().authenticated()

@@ -1,0 +1,105 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "提交页面接口适配问题清单",
+    "description": "本文件记录 submit.vue（投稿项目 / 提交想法）适配 openapi.json 过程中发现的接口参数「缺少 / 多余 / 不一致」问题，供后端修正参考。\n\n说明：投稿页用到的两个接口端点均已存在（POST /api/project/object-items、POST /api/project/minds），不存在「缺失的端点」。下列问题均为参数层面的建议。",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/project/object-items": {
+      "post": {
+        "summary": "保存单个项目条目 —— 参数建议",
+        "description": "前端投稿页 submit.vue 通过 POST /api/project/object-items 提交项目，字段已按 ObjectItemSaveRequest 适配（ownerName→leader、ownerMinecraftId→leaderMcId、publicContact→contactInformation、ownerPassword→controlPassword、recruitmentNeeds→needMembers(count→number、work→context)，并补充 introduction / tags）。\n\n发现的问题：\n1. 【status 枚举不一致】ObjectItemSaveRequest.status 枚举为 [PENDING, REJECTED, DELETED, IN_PROGRESS, PAUSED]，但 GET /api/project/object-items 的 status 查询参数说明里还存在 APPROVED / RECRUITING / PREPARING。保存与更新接口缺少这几个枚举值，导致「招募中(RECRUITING)」「筹备中(PREPARING)」等项目阶段无法落库，审核通过态(APPROVED)也无法写回。\n2. 【status 由客户端传入存在风险】该接口面向公开投稿，若信任客户端传入的 status，投稿者可直接绕过审核（如直接提交 IN_PROGRESS / APPROVED）。建议后端保存时强制 status = PENDING，忽略请求体中的 status；或直接将 status 从 ObjectItemSaveRequest / ObjectItemUpdateRequest 移除，仅由后端审核流程推进。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObjectItemSaveRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/minds": {
+      "post": {
+        "summary": "保存单个想法 —— 参数建议",
+        "description": "前端投稿页通过 POST /api/project/minds 提交想法。除 title / content / nickName / mcId 四个字段与前端表单完全匹配（无缺少 / 多余）外，仅发现：\n1. 【status 由客户端传入存在风险】MindSaveRequest.status 枚举包含 APPROVED，公开投稿接口若信任客户端 status，投稿者可直接以 APPROVED 提交从而跳过审核上架。建议后端保存时强制 status = PENDING；或从 MindSaveRequest / MindUpdateRequest 移除 status。\n\n注：想法接口的 status 枚举 [PENDING, APPROVED, REJECTED, DELETED] 与 GET /api/project/minds 的 status 查询参数说明一致，无枚举缺失。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MindSaveRequest"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ObjectItemSaveRequest": {
+        "type": "object",
+        "description": "建议修正：\n- 方案 A：status 枚举补齐 APPROVED / RECRUITING / PREPARING，与 GET /api/project/object-items 的 status 查询参数说明保持一致（见下方 enum）；\n- 方案 B：直接移除 status 字段，公开投稿由后端固定写 PENDING。\n无论哪种方案，公开投稿时后端都应强制 status = PENDING，不信任客户端。",
+        "properties": {
+          "title": { "type": "string" },
+          "type": { "type": "string" },
+          "introduction": { "type": "string", "description": "项目简介，前端投稿页已采集。" },
+          "description": { "type": "string" },
+          "status": {
+            "type": "string",
+            "description": "建议与 GET 接口枚举对齐；公开投稿由后端强制 PENDING。",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "DELETED",
+              "RECRUITING",
+              "PREPARING",
+              "IN_PROGRESS",
+              "PAUSED"
+            ]
+          },
+          "leader": { "type": "string" },
+          "leaderMcId": { "type": "string" },
+          "contactInformation": { "type": "string" },
+          "controlPassword": { "type": "string" },
+          "needMembers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/NeedMemberItemRequest" }
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "项目标签，前端投稿页已采集。"
+          }
+        }
+      },
+      "NeedMemberItemRequest": {
+        "type": "object",
+        "description": "与 openapi.json 一致，无问题。",
+        "properties": {
+          "skill": { "type": "string" },
+          "number": { "type": "integer", "format": "int64" },
+          "context": { "type": "string" }
+        }
+      },
+      "MindSaveRequest": {
+        "type": "object",
+        "description": "建议修正：移除 status 字段，或后端保存时强制 PENDING（公开投稿不应允许客户端自选 APPROVED）。",
+        "properties": {
+          "title": { "type": "string" },
+          "content": { "type": "string" },
+          "nickName": { "type": "string" },
+          "mcId": { "type": "string" },
+          "status": {
+            "type": "string",
+            "description": "公开投稿建议由后端固定 PENDING，不建议信任客户端。",
+            "enum": ["PENDING", "APPROVED", "REJECTED", "DELETED"]
+          }
+        }
+      }
+    }
+  }
+}

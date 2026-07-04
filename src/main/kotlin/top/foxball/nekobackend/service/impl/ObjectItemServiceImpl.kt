@@ -125,7 +125,9 @@ class ObjectItemServiceImpl(
             it.type = requireText(type, "项目类型不能为空", MAX_TYPE_LENGTH, "项目类型不能超过 $MAX_TYPE_LENGTH 个字符")
             it.introduction = normalizeNullableText(introduction, MAX_INTRODUCTION_LENGTH, "项目简介不能超过 $MAX_INTRODUCTION_LENGTH 个字符")
             it.description = normalizeNullableText(description)
-            it.status = status ?: ObjectItemStatus.PENDING
+            // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
+            // 强制进入待审核，避免投稿者绕过审核直接落库 APPROVED / IN_PROGRESS 等终态。
+            it.status = ObjectItemStatus.PENDING
             it.leader = normalizeNullableText(leader, MAX_LEADER_LENGTH, "项目负责人不能超过 $MAX_LEADER_LENGTH 个字符")
             it.needMembers = cleanNeedMembers(needMembers).toMutableList()
             it.tags = cleanTags(tags).toMutableList()
