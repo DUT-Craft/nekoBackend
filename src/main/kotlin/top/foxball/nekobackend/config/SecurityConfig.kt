@@ -10,6 +10,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import top.foxball.nekobackend.security.RestAccessDeniedHandler
 import top.foxball.nekobackend.security.RestAuthenticationEntryPoint
 import top.foxball.nekobackend.security.jwt.JwtAuthenticationFilter
+import top.foxball.nekobackend.security.ratelimit.RateLimitFilter
 
 /**
  * Spring Security 安全配置。
@@ -20,6 +21,7 @@ import top.foxball.nekobackend.security.jwt.JwtAuthenticationFilter
 @EnableMethodSecurity
 class SecurityConfig(
     private val jwtAuthenticationFilter: JwtAuthenticationFilter,
+    private val rateLimitFilter: RateLimitFilter,
     private val restAuthenticationEntryPoint: RestAuthenticationEntryPoint,
     private val restAccessDeniedHandler: RestAccessDeniedHandler,
 ) {
@@ -44,13 +46,22 @@ class SecurityConfig(
             }
             .authorizeHttpRequests { auth ->
                 auth
-                    .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/email-code/register")
+                    .requestMatchers(
+                        "/api/auth/login",
+                        "/api/auth/register",
+                        "/api/auth/email-code/register",
+                        "/api/project/object-items",
+                        "/api/project/minds"
+                    )
                     .permitAll()
                     .requestMatchers("/file/**").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                     .anyRequest().authenticated()
             }
+            // 先注册 JWT 过滤器（锚定在 Spring Security 内置过滤器上），
+            // 再把限流过滤器放在它之前：限流必须在鉴权之前生效，才能拦截刷量请求。
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
+            .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter::class.java)
             .build()
     }
 }
