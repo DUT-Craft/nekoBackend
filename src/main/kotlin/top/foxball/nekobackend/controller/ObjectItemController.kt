@@ -2,16 +2,23 @@ package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
+import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
+import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemUpdateStatus
 import top.foxball.nekobackend.service.project.*
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
+import java.time.LocalDateTime
 
 /** 项目条目接口，提供保存、批量保存、查询、批量查询、更新和批量更新能力。 */
 @RestController
 @RequestMapping("/api/project/object-items")
 class ObjectItemController(
     private val objectItemService: ObjectItemService,
+    private val objectItemUpdateService: ObjectItemUpdateService,
+    private val objectItemCommentService: ObjectItemCommentService,
+    private val joinApplicationService: JoinApplicationService,
     private val builder: ResponseBuilder,
 ) {
 
@@ -362,6 +369,140 @@ class ObjectItemController(
                 hasControlPassword = it.hasControlPassword,
             )
         }
+
+        return builder.ok().data(rs).build()
+    }
+
+    /** 按项目 ID 查询项目动态列表。 */
+    @GetMapping("/{id}/updates")
+    fun listUpdates(
+        @PathVariable id: Int,
+        @RequestParam(required = false) status: ObjectItemUpdateStatus?,
+    ): ResponseEntity<Response> {
+        val updates = objectItemUpdateService.findByObjectItem(id, status)
+
+        data class Response(
+            val id: Int?,
+            val objectItemId: Int?,
+            val title: String?,
+            val content: String?,
+            val imageUrl: String?,
+            val status: ObjectItemUpdateStatus?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
+        )
+
+        val rs = updates.map {
+            Response(
+                id = it.id,
+                objectItemId = it.objectItemId,
+                title = it.title,
+                content = it.content,
+                imageUrl = it.imageUrl,
+                status = it.status,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
+            )
+        }
+
+        return builder.ok().data(rs).build()
+    }
+
+    /** 按项目 ID 查询项目评论列表。 */
+    @GetMapping("/{id}/comments")
+    fun listComments(
+        @PathVariable id: Int,
+        @RequestParam(required = false) status: ObjectItemCommentStatus?,
+    ): ResponseEntity<Response> {
+        val comments = objectItemCommentService.findByObjectItem(id, status)
+
+        data class Response(
+            val id: Int?,
+            val objectItemId: Int?,
+            val nickName: String?,
+            val content: String?,
+            val status: ObjectItemCommentStatus?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
+        )
+
+        val rs = comments.map {
+            Response(
+                id = it.id,
+                objectItemId = it.objectItemId,
+                nickName = it.nickName,
+                content = it.content,
+                status = it.status,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
+            )
+        }
+
+        return builder.ok().data(rs).build()
+    }
+
+    /** 公开发表一条项目评论。 */
+    @PostMapping("/{id}/comments")
+    fun createComment(
+        @PathVariable id: Int,
+        @RequestBody request: ObjectItemCommentSaveRequest,
+    ): ResponseEntity<Response> {
+        val comment = objectItemCommentService.create(id, request)
+
+        data class Response(
+            val id: Int?,
+            val objectItemId: Int?,
+            val nickName: String?,
+            val content: String?,
+            val status: ObjectItemCommentStatus?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
+        )
+
+        val rs = Response(
+            id = comment.id,
+            objectItemId = comment.objectItemId,
+            nickName = comment.nickName,
+            content = comment.content,
+            status = comment.status,
+            createTime = comment.createTime,
+            updateTime = comment.updateTime,
+        )
+
+        return builder.ok().data(rs).build()
+    }
+
+    /** 按项目发起加入申请。 */
+    @PostMapping("/{id}/join-applications")
+    fun createJoinApplication(
+        @PathVariable id: Int,
+        @RequestBody request: JoinApplicationSaveRequest,
+    ): ResponseEntity<Response> {
+        val application = joinApplicationService.create(id, request)
+
+        data class Response(
+            val id: Int?,
+            val objectItemId: Int?,
+            val nickName: String?,
+            val mcId: String?,
+            val contact: String?,
+            val reason: String?,
+            val status: JoinApplicationStatus?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
+        )
+
+        val rs = Response(
+            id = application.id,
+            objectItemId = application.objectItemId,
+            nickName = application.nickName,
+            mcId = application.mcId,
+            contact = application.contact,
+            reason = application.reason,
+            status = application.status,
+            createTime = application.createTime,
+            updateTime = application.updateTime,
+        )
 
         return builder.ok().data(rs).build()
     }

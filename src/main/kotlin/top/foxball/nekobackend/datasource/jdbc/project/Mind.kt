@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.datasource.jdbc.project
 
 import jakarta.persistence.*
+import java.time.LocalDateTime
 
 /** 想法实体，保存用户提交的项目灵感、建议或想法内容。 */
 @Entity
@@ -39,6 +40,26 @@ class Mind {
     /** 提交者 Minecraft ID。 */
     @Column(name = "mc_id", length = 64)
     var mcId: String? = null
+
+    /** 创建时间。 */
+    @Column(name = "create_time", nullable = false)
+    var createTime: LocalDateTime? = null
+
+    /** 更新时间。 */
+    @Column(name = "update_time", nullable = false)
+    var updateTime: LocalDateTime? = null
+
+    @PrePersist
+    fun prePersist() {
+        val now = LocalDateTime.now()
+        createTime = createTime ?: now
+        updateTime = updateTime ?: now
+    }
+
+    @PreUpdate
+    fun preUpdate() {
+        updateTime = LocalDateTime.now()
+    }
 }
 
 /** 想法状态。 */

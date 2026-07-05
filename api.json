@@ -1,35 +1,173 @@
 {
-  "openapi": "3.1.0",
-  "info": {
-    "title": "提交页面接口适配问题清单",
-    "description": "本文件记录 submit.vue（投稿项目 / 提交想法）适配 openapi.json 过程中发现的接口参数「缺少 / 多余 / 不一致」问题，供后端修正参考。\n\n说明：投稿页用到的两个接口端点均已存在（POST /api/project/object-items、POST /api/project/minds），不存在「缺失的端点」。下列问题均为参数层面的建议。",
-    "version": "1.0.0"
+  "openapi" : "3.0.1",
+  "info" : {
+    "title" : "前端补充接口约定（api.json）",
+    "description" : "记录 openapi.json 中缺失、或参数 / 响应结构不满足前端需要的接口，供后端参考优化。\n所有 path 与 method 均与 openapi.json 对齐，此处仅补充响应结构定义与分页能力，不改变已有路径。\n\n标记说明：\n- 【参数优化】= openapi.json 已存在该接口，但查询参数不足以支撑前端场景。\n- 【响应结构补充】= openapi.json 已存在该接口，但 data 为泛型 object，前端无法据此建模。",
+    "version" : "1.0"
   },
-  "paths": {
-    "/api/project/object-items": {
-      "post": {
-        "summary": "保存单个项目条目 —— 参数建议",
-        "description": "前端投稿页 submit.vue 通过 POST /api/project/object-items 提交项目，字段已按 ObjectItemSaveRequest 适配（ownerName→leader、ownerMinecraftId→leaderMcId、publicContact→contactInformation、ownerPassword→controlPassword、recruitmentNeeds→needMembers(count→number、work→context)，并补充 introduction / tags）。\n\n发现的问题：\n1. 【status 枚举不一致】ObjectItemSaveRequest.status 枚举为 [PENDING, REJECTED, DELETED, IN_PROGRESS, PAUSED]，但 GET /api/project/object-items 的 status 查询参数说明里还存在 APPROVED / RECRUITING / PREPARING。保存与更新接口缺少这几个枚举值，导致「招募中(RECRUITING)」「筹备中(PREPARING)」等项目阶段无法落库，审核通过态(APPROVED)也无法写回。\n2. 【status 由客户端传入存在风险】该接口面向公开投稿，若信任客户端传入的 status，投稿者可直接绕过审核（如直接提交 IN_PROGRESS / APPROVED）。建议后端保存时强制 status = PENDING，忽略请求体中的 status；或直接将 status 从 ObjectItemSaveRequest / ObjectItemUpdateRequest 移除，仅由后端审核流程推进。",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ObjectItemSaveRequest"
+  "paths" : {
+    "/api/project/minds" : {
+      "get" : {
+        "summary" : "【参数优化】查询想法列表，建议补充分页与排序参数。",
+        "description" : "想法墙（/ideas）需要分页加载已审核通过的想法。当前接口仅支持 ids / title / nickName / status / statuses / mcId 过滤，缺少 page / size / sort 参数；前端只能一次性拉取全部 APPROVED 想法再做客户端排序（见 app/composables/useProjectHubApi.ts 的 loadPublicIdeas），数据量增大后存在性能与流量问题。\n\n建议在保留现有参数的基础上补充分页与排序：未传 page / size 时保持原行为（返回全量数组），传入后返回 MindPageVO 分页结构。",
+        "parameters" : [ {
+          "name" : "ids",
+          "in" : "query",
+          "description" : "按 ID 批量查询，与 openapi.json 一致。",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "nullable" : false,
+            "items" : {
+              "type" : "integer"
+            }
+          }
+        }, {
+          "name" : "title",
+          "in" : "query",
+          "description" : "按标题模糊查询。",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "nullable" : false
+          }
+        }, {
+          "name" : "nickName",
+          "in" : "query",
+          "description" : "按昵称模糊查询。",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "nullable" : false
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "description" : " PENDING :待审核。\nAPPROVED :审核通过。\nREJECTED :审核未通过。\nDELETED :已删除。",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "nullable" : false,
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "DELETED" ]
+          }
+        }, {
+          "name" : "statuses",
+          "in" : "query",
+          "description" : "多状态批量查询。",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "nullable" : false,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PENDING", "APPROVED", "REJECTED", "DELETED" ]
+            }
+          }
+        }, {
+          "name" : "mcId",
+          "in" : "query",
+          "description" : "按 Minecraft ID 过滤。",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "nullable" : false
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "description" : "【新增】页码，从 0 开始；不传时后端返回全量（兼容现有行为）。",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "nullable" : false,
+            "minimum" : 0,
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "description" : "【新增】每页条数，默认 20；不传时后端返回全量。",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "nullable" : false,
+            "minimum" : 1,
+            "default" : 20
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "【新增】排序规则，格式 属性,方向，例如 createTime,desc；不传时默认按创建时间倒序，与前端想法墙当前展示顺序一致。",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "nullable" : false,
+            "default" : "createTime,desc"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "成功；未传 page / size 时 data 为 MindVO 数组，传入时 data 为 MindPageVO。",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "status" : {
+                      "type" : "integer",
+                      "description" : ""
+                    },
+                    "message" : {
+                      "type" : "string",
+                      "description" : ""
+                    },
+                    "data" : {
+                      "description" : "全量查询返回 MindVO 数组；分页查询返回 MindPageVO。",
+                      "oneOf" : [ {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/components/schemas/MindVO"
+                        }
+                      }, {
+                        "$ref" : "#/components/schemas/MindPageVO"
+                      } ]
+                    }
+                  }
+                }
               }
             }
           }
         }
       }
     },
-    "/api/project/minds": {
-      "post": {
-        "summary": "保存单个想法 —— 参数建议",
-        "description": "前端投稿页通过 POST /api/project/minds 提交想法。除 title / content / nickName / mcId 四个字段与前端表单完全匹配（无缺少 / 多余）外，仅发现：\n1. 【status 由客户端传入存在风险】MindSaveRequest.status 枚举包含 APPROVED，公开投稿接口若信任客户端 status，投稿者可直接以 APPROVED 提交从而跳过审核上架。建议后端保存时强制 status = PENDING；或从 MindSaveRequest / MindUpdateRequest 移除 status。\n\n注：想法接口的 status 枚举 [PENDING, APPROVED, REJECTED, DELETED] 与 GET /api/project/minds 的 status 查询参数说明一致，无枚举缺失。",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MindSaveRequest"
+    "/api/project/minds/count/approved" : {
+      "get" : {
+        "summary" : "【响应结构补充】查询审核通过的想法总数。",
+        "description" : "想法墙（/ideas）头部统计需要展示已审核通过的想法总数。openapi.json 中 data 为泛型 object，前端 useProjectHubApi.loadApprovedIdeaCount 目前需要兼容 number / { count } / { total } 等多种形态；希望明确 data 为非负整数，避免前端做额外兼容。",
+        "responses" : {
+          "200" : {
+            "description" : "成功；data 为非负整数。",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "status" : {
+                      "type" : "integer",
+                      "description" : ""
+                    },
+                    "message" : {
+                      "type" : "string",
+                      "description" : ""
+                    },
+                    "data" : {
+                      "type" : "integer",
+                      "format" : "int64",
+                      "minimum" : 0,
+                      "description" : "审核通过（status = APPROVED）的想法总数。"
+                    }
+                  }
+                }
               }
             }
           }
@@ -37,66 +175,77 @@
       }
     }
   },
-  "components": {
-    "schemas": {
-      "ObjectItemSaveRequest": {
-        "type": "object",
-        "description": "建议修正：\n- 方案 A：status 枚举补齐 APPROVED / RECRUITING / PREPARING，与 GET /api/project/object-items 的 status 查询参数说明保持一致（见下方 enum）；\n- 方案 B：直接移除 status 字段，公开投稿由后端固定写 PENDING。\n无论哪种方案，公开投稿时后端都应强制 status = PENDING，不信任客户端。",
-        "properties": {
-          "title": { "type": "string" },
-          "type": { "type": "string" },
-          "introduction": { "type": "string", "description": "项目简介，前端投稿页已采集。" },
-          "description": { "type": "string" },
-          "status": {
-            "type": "string",
-            "description": "建议与 GET 接口枚举对齐；公开投稿由后端强制 PENDING。",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED",
-              "DELETED",
-              "RECRUITING",
-              "PREPARING",
-              "IN_PROGRESS",
-              "PAUSED"
-            ]
+  "components" : {
+    "schemas" : {
+      "MindVO" : {
+        "type" : "object",
+        "description" : "想法实体（响应）。字段与保存 / 更新请求体一致，并补充 id / status / createTime / updateTime；供 GET /api/project/minds、GET /api/project/minds/{id}、GET /api/project/minds/status/{status} 等接口共用。",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "想法 ID。"
           },
-          "leader": { "type": "string" },
-          "leaderMcId": { "type": "string" },
-          "contactInformation": { "type": "string" },
-          "controlPassword": { "type": "string" },
-          "needMembers": {
-            "type": "array",
-            "items": { "$ref": "#/components/schemas/NeedMemberItemRequest" }
+          "title" : {
+            "type" : "string",
+            "description" : "标题。"
           },
-          "tags": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "项目标签，前端投稿页已采集。"
+          "content" : {
+            "type" : "string",
+            "description" : "正文。"
+          },
+          "nickName" : {
+            "type" : "string",
+            "description" : "提交者昵称。"
+          },
+          "mcId" : {
+            "type" : "string",
+            "description" : "提交者 Minecraft ID。"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "{PENDING=待审核。, APPROVED=审核通过。, REJECTED=审核未通过。, DELETED=已删除。}",
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "DELETED" ]
+          },
+          "createTime" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "创建时间；前端按此字段倒序展示。"
+          },
+          "updateTime" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "最近更新时间。"
           }
         }
       },
-      "NeedMemberItemRequest": {
-        "type": "object",
-        "description": "与 openapi.json 一致，无问题。",
-        "properties": {
-          "skill": { "type": "string" },
-          "number": { "type": "integer", "format": "int64" },
-          "context": { "type": "string" }
-        }
-      },
-      "MindSaveRequest": {
-        "type": "object",
-        "description": "建议修正：移除 status 字段，或后端保存时强制 PENDING（公开投稿不应允许客户端自选 APPROVED）。",
-        "properties": {
-          "title": { "type": "string" },
-          "content": { "type": "string" },
-          "nickName": { "type": "string" },
-          "mcId": { "type": "string" },
-          "status": {
-            "type": "string",
-            "description": "公开投稿建议由后端固定 PENDING，不建议信任客户端。",
-            "enum": ["PENDING", "APPROVED", "REJECTED", "DELETED"]
+      "MindPageVO" : {
+        "type" : "object",
+        "description" : "想法分页响应；当 GET /api/project/minds 传入 page / size 时返回该结构。",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "description" : "当前页的想法列表。",
+            "items" : {
+              "$ref" : "#/components/schemas/MindVO"
+            }
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "符合条件的总条数。"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "description" : "总页数。"
+          },
+          "page" : {
+            "type" : "integer",
+            "description" : "当前页码，从 0 开始。"
+          },
+          "size" : {
+            "type" : "integer",
+            "description" : "每页条数。"
           }
         }
       }

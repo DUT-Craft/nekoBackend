@@ -20,6 +20,7 @@ import top.foxball.nekobackend.service.project.MindService
 import top.foxball.nekobackend.service.project.MindUpdateRequest
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
+import java.time.LocalDateTime
 
 /** 想法接口，提供保存、删除、更新和查询能力，均支持单个与批量操作。 */
 @RestController
@@ -29,20 +30,11 @@ class MindController(
     private val builder: ResponseBuilder,
 ) {
 
-    /** 查询审核通过的想法总数。 */
+    /** 查询审核通过的想法总数，data 直接返回非负整数。 */
     @GetMapping("/count/approved")
     fun countApproved(): ResponseEntity<Response> {
         val count = mindService.countApproved()
-
-        data class Response(
-            val count: Long,
-        )
-
-        val rs = Response(
-            count = count,
-        )
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(count).build()
     }
 
     /** 保存单个想法。 */
@@ -57,6 +49,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = Response(
@@ -66,6 +60,8 @@ class MindController(
             status = mind.status,
             content = mind.content,
             mcId = mind.mcId,
+            createTime = mind.createTime,
+            updateTime = mind.updateTime,
         )
 
         return builder.ok().data(rs).build()
@@ -83,6 +79,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = minds.map {
@@ -93,6 +91,8 @@ class MindController(
                 status = it.status,
                 content = it.content,
                 mcId = it.mcId,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
             )
         }
 
@@ -111,6 +111,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = Response(
@@ -120,6 +122,8 @@ class MindController(
             status = mind.status,
             content = mind.content,
             mcId = mind.mcId,
+            createTime = mind.createTime,
+            updateTime = mind.updateTime,
         )
 
         return builder.ok().data(rs).build()
@@ -137,6 +141,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = minds.map {
@@ -147,6 +153,8 @@ class MindController(
                 status = it.status,
                 content = it.content,
                 mcId = it.mcId,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
             )
         }
 
@@ -165,6 +173,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = minds.map {
@@ -175,13 +185,15 @@ class MindController(
                 status = it.status,
                 content = it.content,
                 mcId = it.mcId,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
             )
         }
 
         return builder.ok().data(rs).build()
     }
 
-    /** 查询想法列表，支持通过 ids 和 statuses 参数批量查询。 */
+    /** 查询想法列表，支持分页与排序；未传 page/size 时返回全量。 */
     @GetMapping
     fun list(
         @RequestParam(required = false) ids: List<Int>?,
@@ -190,16 +202,17 @@ class MindController(
         @RequestParam(required = false) status: MindStatus?,
         @RequestParam(required = false) statuses: List<MindStatus>?,
         @RequestParam(required = false) mcId: String?,
+        @RequestParam(required = false) page: Int?,
+        @RequestParam(required = false) size: Int?,
+        @RequestParam(required = false) sort: String?,
     ): ResponseEntity<Response> {
-        val minds = mindService.query(
-            MindQueryRequest(
-                ids = ids,
-                title = title,
-                nickName = nickName,
-                status = status,
-                statuses = statuses,
-                mcId = mcId,
-            )
+        val request = MindQueryRequest(
+            ids = ids,
+            title = title,
+            nickName = nickName,
+            status = status,
+            statuses = statuses,
+            mcId = mcId,
         )
 
         data class Response(
@@ -209,17 +222,51 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
-        val rs = minds.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                nickName = it.nickName,
-                status = it.status,
-                content = it.content,
-                mcId = it.mcId,
+        data class PageResponse(
+            val content: List<Response>,
+            val totalElements: Long,
+            val totalPages: Int,
+            val page: Int,
+            val size: Int,
+        )
+
+        val rs: Any = if (page != null || size != null) {
+            val vo = mindService.queryPage(request, page ?: 0, size ?: DEFAULT_PAGE_SIZE, sort ?: DEFAULT_SORT)
+            PageResponse(
+                content = vo.content.map {
+                    Response(
+                        id = it.id,
+                        title = it.title,
+                        nickName = it.nickName,
+                        status = it.status,
+                        content = it.content,
+                        mcId = it.mcId,
+                        createTime = it.createTime,
+                        updateTime = it.updateTime,
+                    )
+                },
+                totalElements = vo.totalElements,
+                totalPages = vo.totalPages,
+                page = vo.page,
+                size = vo.size,
             )
+        } else {
+            mindService.query(request).map {
+                Response(
+                    id = it.id,
+                    title = it.title,
+                    nickName = it.nickName,
+                    status = it.status,
+                    content = it.content,
+                    mcId = it.mcId,
+                    createTime = it.createTime,
+                    updateTime = it.updateTime,
+                )
+            }
         }
 
         return builder.ok().data(rs).build()
@@ -237,6 +284,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = minds.map {
@@ -247,6 +296,8 @@ class MindController(
                 status = it.status,
                 content = it.content,
                 mcId = it.mcId,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
             )
         }
 
@@ -268,6 +319,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = Response(
@@ -277,6 +330,8 @@ class MindController(
             status = mind.status,
             content = mind.content,
             mcId = mind.mcId,
+            createTime = mind.createTime,
+            updateTime = mind.updateTime,
         )
 
         return builder.ok().data(rs).build()
@@ -294,6 +349,8 @@ class MindController(
             val status: MindStatus?,
             val content: String?,
             val mcId: String?,
+            val createTime: LocalDateTime?,
+            val updateTime: LocalDateTime?,
         )
 
         val rs = minds.map {
@@ -304,6 +361,8 @@ class MindController(
                 status = it.status,
                 content = it.content,
                 mcId = it.mcId,
+                createTime = it.createTime,
+                updateTime = it.updateTime,
             )
         }
 
@@ -344,5 +403,10 @@ class MindController(
         )
 
         return builder.ok().data(rs).build()
+    }
+
+    private companion object {
+        const val DEFAULT_PAGE_SIZE = 20
+        const val DEFAULT_SORT = "createTime,desc"
     }
 }

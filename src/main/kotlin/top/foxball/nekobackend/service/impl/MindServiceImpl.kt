@@ -7,11 +7,14 @@ import top.foxball.nekobackend.datasource.jdbc.project.MindRepository
 import top.foxball.nekobackend.datasource.jdbc.project.MindStatus
 import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
+import top.foxball.nekobackend.service.project.MindPageVO
 import top.foxball.nekobackend.service.project.MindQueryRequest
 import top.foxball.nekobackend.service.project.MindResponse
 import top.foxball.nekobackend.service.project.MindSaveRequest
 import top.foxball.nekobackend.service.project.MindService
+import top.foxball.nekobackend.service.project.MindSortProperty
 import top.foxball.nekobackend.service.project.MindUpdateRequest
+import top.foxball.nekobackend.service.project.SortDirection
 
 @Service
 class MindServiceImpl(
@@ -37,6 +40,50 @@ class MindServiceImpl(
 
     @Transactional(readOnly = true)
     override fun query(request: MindQueryRequest): List<MindResponse> {
+        return filterMinds(request)
+            .sortedBy { it.id ?: Int.MAX_VALUE }
+            .map { it.toResponse() }
+            .toList()
+    }
+
+    @Transactional(readOnly = true)
+    override fun queryPage(request: MindQueryRequest, page: Int, size: Int, sort: String): MindPageVO {
+        if (page < 0) {
+            throw ParamErrorException("页码不能小于 0")
+        }
+        if (size <= 0) {
+            throw ParamErrorException("每页条数必须大于 0")
+        }
+        if (size > MAX_PAGE_SIZE) {
+            throw ParamErrorException("每页条数不能超过 $MAX_PAGE_SIZE 条")
+        }
+        val (property, direction) = parseSort(sort)
+
+        val sorted = filterMinds(request).let { all ->
+            val comparator: Comparator<Mind> = when (property) {
+                MindSortProperty.ID -> compareBy { it.id ?: Int.MAX_VALUE }
+                MindSortProperty.CREATE_TIME -> compareBy { it.createTime }
+                MindSortProperty.UPDATE_TIME -> compareBy { it.updateTime }
+            }
+            if (direction == SortDirection.DESC) all.sortedWith(comparator.reversed()) else all.sortedWith(comparator)
+        }
+
+        val total = sorted.size.toLong()
+        val totalPages = if (total == 0L) 0 else ((total + size - 1) / size).toInt()
+        val fromIndex = minOf(page * size, sorted.size)
+        val toIndex = minOf(fromIndex + size, sorted.size)
+        val pageContent = sorted.subList(fromIndex, toIndex).map { it.toResponse() }
+
+        return MindPageVO(
+            content = pageContent,
+            totalElements = total,
+            totalPages = totalPages,
+            page = page,
+            size = size,
+        )
+    }
+
+    private fun filterMinds(request: MindQueryRequest): List<Mind> {
         val ids = normalizeIds(request.ids)
         val normalizedTitle = normalizeNullableText(request.title)
         val normalizedNickName = normalizeNullableText(request.nickName)
@@ -54,9 +101,23 @@ class MindServiceImpl(
             .filter { normalizedNickName == null || it.nickName?.contains(normalizedNickName, ignoreCase = true) == true }
             .filter { statuses.isEmpty() || it.status in statuses }
             .filter { normalizedMcId == null || it.mcId?.equals(normalizedMcId, ignoreCase = true) == true }
-            .sortedBy { it.id ?: Int.MAX_VALUE }
-            .map { it.toResponse() }
             .toList()
+    }
+
+    private fun parseSort(sort: String): Pair<MindSortProperty, SortDirection> {
+        val parts = sort.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) {
+            return MindSortProperty.CREATE_TIME to SortDirection.DESC
+        }
+        val property = MindSortProperty.from(parts[0])
+            ?: throw ParamErrorException("不支持的排序字段：${parts[0]}，支持 id / createTime / updateTime")
+        val direction = if (parts.size > 1) {
+            SortDirection.from(parts[1])
+                ?: throw ParamErrorException("不支持的排序方向：${parts[1]}，支持 asc / desc")
+        } else {
+            SortDirection.DESC
+        }
+        return property to direction
     }
 
     @Transactional(readOnly = true)
@@ -253,6 +314,8 @@ class MindServiceImpl(
             status = status,
             content = content,
             mcId = mcId,
+            createTime = createTime,
+            updateTime = updateTime,
         )
     }
 
@@ -261,5 +324,6 @@ class MindServiceImpl(
         private const val MAX_TITLE_LENGTH = 128
         private const val MAX_NICK_NAME_LENGTH = 64
         private const val MAX_MC_ID_LENGTH = 64
+        private const val MAX_PAGE_SIZE = 100
     }
 }

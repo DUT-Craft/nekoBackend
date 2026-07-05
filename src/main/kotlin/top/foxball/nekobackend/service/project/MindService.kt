@@ -2,6 +2,7 @@ package top.foxball.nekobackend.service.project
 
 import org.springframework.stereotype.Service
 import top.foxball.nekobackend.datasource.jdbc.project.MindStatus
+import java.time.LocalDateTime
 
 /** 想法保存请求。 */
 data class MindSaveRequest(
@@ -51,7 +52,7 @@ data class MindQueryRequest(
     val mcId: String? = null,
 )
 
-/** 想法响应数据。 */
+/** 想法响应数据，与前端 MindVO 对齐。 */
 data class MindResponse(
     val id: Int?,
     val title: String?,
@@ -59,7 +60,43 @@ data class MindResponse(
     val status: MindStatus?,
     val content: String?,
     val mcId: String?,
+    val createTime: LocalDateTime?,
+    val updateTime: LocalDateTime?,
 )
+
+/** 想法分页响应，对应前端 MindPageVO。 */
+data class MindPageVO(
+    val content: List<MindResponse>,
+    val totalElements: Long,
+    val totalPages: Int,
+    val page: Int,
+    val size: Int,
+)
+
+/** 想法可排序字段。 */
+enum class MindSortProperty(val alias: String) {
+    ID("id"),
+    CREATE_TIME("createTime"),
+    UPDATE_TIME("updateTime"),
+    ;
+
+    companion object {
+        fun from(value: String): MindSortProperty? =
+            entries.firstOrNull { it.alias.equals(value, ignoreCase = true) }
+    }
+}
+
+/** 排序方向。 */
+enum class SortDirection {
+    ASC,
+    DESC,
+    ;
+
+    companion object {
+        fun from(value: String): SortDirection? =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
+    }
+}
 
 /** 想法服务，负责想法的保存、删除、更新和查询，均支持单个与批量操作。 */
 @Service
@@ -75,6 +112,13 @@ interface MindService {
 
     /** 查询想法列表，支持批量 ID、单个状态、多个状态和字段过滤。 */
     fun query(request: MindQueryRequest): List<MindResponse>
+
+    /**
+     * 分页查询想法列表，支持排序。
+     *
+     * page 从 0 开始；sort 格式为 "属性,方向"（默认 createTime,desc）。
+     */
+    fun queryPage(request: MindQueryRequest, page: Int, size: Int, sort: String): MindPageVO
 
     /** 按单个想法状态查询对应记录。 */
     fun findByStatus(status: MindStatus): List<MindResponse>
