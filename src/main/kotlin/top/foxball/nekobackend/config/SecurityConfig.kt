@@ -29,7 +29,9 @@ class SecurityConfig(
     /**
      * 构建无状态安全过滤器链。
      *
-     * 登录、注册和注册验证码接口放行，其余接口默认要求认证。
+     * 登录、注册、注册验证码、公开投稿 / 查询以及项目管理接口放行，其余接口默认要求认证。
+     * 项目管理接口（/api/admin/project/object-items 前缀）使用项目控制密码鉴权而非 JWT，
+     * 每次请求都由 [top.foxball.nekobackend.service.project.ObjectItemManagementService] 核对密码。
      */
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -51,6 +53,8 @@ class SecurityConfig(
                         "/api/auth/register",
                         "/api/auth/email-code/register",
                         "/api/project/**",
+                        // 项目管理接口使用项目控制密码鉴权（每次请求都需核对），不走 JWT 认证。
+                        "/api/admin/project/object-items/**",
                     ).permitAll()
                     .requestMatchers("/file/**").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/info").permitAll()
