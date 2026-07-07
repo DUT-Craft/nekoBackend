@@ -10,11 +10,14 @@ import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
 import top.foxball.nekobackend.service.project.NeedMemberItemRequest
 import top.foxball.nekobackend.service.project.NeedMemberItemResponse
+import top.foxball.nekobackend.service.project.ObjectItemPageVO
 import top.foxball.nekobackend.service.project.ObjectItemQueryRequest
 import top.foxball.nekobackend.service.project.ObjectItemResponse
 import top.foxball.nekobackend.service.project.ObjectItemSaveRequest
 import top.foxball.nekobackend.service.project.ObjectItemService
+import top.foxball.nekobackend.service.project.ObjectItemSortProperty
 import top.foxball.nekobackend.service.project.ObjectItemUpdateRequest
+import top.foxball.nekobackend.service.project.SortDirection
 import java.util.Locale
 
 @Service
@@ -41,6 +44,48 @@ class ObjectItemServiceImpl(
 
     @Transactional(readOnly = true)
     override fun query(request: ObjectItemQueryRequest): List<ObjectItemResponse> {
+        return filterObjectItems(request)
+            .sortedBy { it.id ?: Int.MAX_VALUE }
+            .map { it.toResponse() }
+            .toList()
+    }
+
+    @Transactional(readOnly = true)
+    override fun queryPage(request: ObjectItemQueryRequest, page: Int, size: Int, sort: String): ObjectItemPageVO {
+        if (page < 0) {
+            throw ParamErrorException("页码不能小于 0")
+        }
+        if (size <= 0) {
+            throw ParamErrorException("每页条数必须大于 0")
+        }
+        if (size > MAX_PAGE_SIZE) {
+            throw ParamErrorException("每页条数不能超过 $MAX_PAGE_SIZE 条")
+        }
+        val (property, direction) = parseSort(sort)
+
+        val sorted = filterObjectItems(request).let { all ->
+            val comparator: Comparator<ObjectItem> = when (property) {
+                ObjectItemSortProperty.ID -> compareBy { it.id ?: Int.MAX_VALUE }
+            }
+            if (direction == SortDirection.DESC) all.sortedWith(comparator.reversed()) else all.sortedWith(comparator)
+        }
+
+        val total = sorted.size.toLong()
+        val totalPages = if (total == 0L) 0 else ((total + size - 1) / size).toInt()
+        val fromIndex = minOf(page * size, sorted.size)
+        val toIndex = minOf(fromIndex + size, sorted.size)
+        val pageContent = sorted.subList(fromIndex, toIndex).map { it.toResponse() }
+
+        return ObjectItemPageVO(
+            content = pageContent,
+            totalElements = total,
+            totalPages = totalPages,
+            page = page,
+            size = size,
+        )
+    }
+
+    private fun filterObjectItems(request: ObjectItemQueryRequest): List<ObjectItem> {
         val ids = normalizeIds(request.ids)
         val normalizedTitle = normalizeNullableText(request.title)
         val normalizedType = normalizeNullableText(request.type)
@@ -61,9 +106,23 @@ class ObjectItemServiceImpl(
             .filter { normalizedLeader == null || it.leader?.contains(normalizedLeader, ignoreCase = true) == true }
             .filter { normalizedLeaderMcId == null || it.leaderMcId?.equals(normalizedLeaderMcId, ignoreCase = true) == true }
             .filter { normalizedTags.isEmpty() || it.containsAllTags(normalizedTags) }
-            .sortedBy { it.id ?: Int.MAX_VALUE }
-            .map { it.toResponse() }
             .toList()
+    }
+
+    private fun parseSort(sort: String): Pair<ObjectItemSortProperty, SortDirection> {
+        val parts = sort.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) {
+            return ObjectItemSortProperty.ID to SortDirection.DESC
+        }
+        val property = ObjectItemSortProperty.from(parts[0])
+            ?: throw ParamErrorException("不支持的排序字段：${parts[0]}，支持 id")
+        val direction = if (parts.size > 1) {
+            SortDirection.from(parts[1])
+                ?: throw ParamErrorException("不支持的排序方向：${parts[1]}，支持 asc / desc")
+        } else {
+            SortDirection.DESC
+        }
+        return property to direction
     }
 
     @Transactional(readOnly = true)
@@ -307,5 +366,6 @@ class ObjectItemServiceImpl(
         private const val MAX_CONTACT_INFORMATION_LENGTH = 255
         private const val MAX_CONTROL_PASSWORD_LENGTH = 255
         private const val MAX_TAG_LENGTH = 32
+        private const val MAX_PAGE_SIZE = 100
     }
 }

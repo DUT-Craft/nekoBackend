@@ -22,20 +22,11 @@ class ObjectItemController(
     private val builder: ResponseBuilder,
 ) {
 
-    /** 查询制作中的项目总数。 */
+    /** 查询制作中的项目总数，data 直接返回非负整数。 */
     @GetMapping("/count/in-progress")
     fun countInProgress(): ResponseEntity<Response> {
         val count = objectItemService.countInProgress()
-
-        data class Response(
-            val count: Long,
-        )
-
-        val rs = Response(
-            count = count,
-        )
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(count).build()
     }
 
     /** 保存单个项目条目。 */
@@ -194,7 +185,7 @@ class ObjectItemController(
         return builder.ok().data(rs).build()
     }
 
-    /** 查询项目条目列表，支持通过 ids 参数批量查询。 */
+    /** 查询项目条目列表，支持通过 ids 参数批量查询；传入 page/size 时返回分页结果。 */
     @GetMapping
     fun list(
         @RequestParam(required = false) ids: List<Int>?,
@@ -204,17 +195,18 @@ class ObjectItemController(
         @RequestParam(required = false) leader: String?,
         @RequestParam(required = false) leaderMcId: String?,
         @RequestParam(required = false) tags: List<String>?,
+        @RequestParam(required = false) page: Int?,
+        @RequestParam(required = false) size: Int?,
+        @RequestParam(required = false) sort: String?,
     ): ResponseEntity<Response> {
-        val items = objectItemService.query(
-            ObjectItemQueryRequest(
-                ids = ids,
-                title = title,
-                type = type,
-                status = status,
-                leader = leader,
-                leaderMcId = leaderMcId,
-                tags = tags,
-            )
+        val request = ObjectItemQueryRequest(
+            ids = ids,
+            title = title,
+            type = type,
+            status = status,
+            leader = leader,
+            leaderMcId = leaderMcId,
+            tags = tags,
         )
 
         data class Response(
@@ -232,21 +224,55 @@ class ObjectItemController(
             val hasControlPassword: Boolean,
         )
 
-        val rs = items.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                type = it.type,
-                introduction = it.introduction,
-                description = it.description,
-                status = it.status,
-                leader = it.leader,
-                needMembers = it.needMembers,
-                tags = it.tags,
-                leaderMcId = it.leaderMcId,
-                contactInformation = it.contactInformation,
-                hasControlPassword = it.hasControlPassword,
+        data class PageResponse(
+            val content: List<Response>,
+            val totalElements: Long,
+            val totalPages: Int,
+            val page: Int,
+            val size: Int,
+        )
+
+        val rs: Any = if (page != null || size != null) {
+            val vo = objectItemService.queryPage(request, page ?: 0, size ?: DEFAULT_PAGE_SIZE, sort ?: DEFAULT_SORT)
+            PageResponse(
+                content = vo.content.map {
+                    Response(
+                        id = it.id,
+                        title = it.title,
+                        type = it.type,
+                        introduction = it.introduction,
+                        description = it.description,
+                        status = it.status,
+                        leader = it.leader,
+                        needMembers = it.needMembers,
+                        tags = it.tags,
+                        leaderMcId = it.leaderMcId,
+                        contactInformation = it.contactInformation,
+                        hasControlPassword = it.hasControlPassword,
+                    )
+                },
+                totalElements = vo.totalElements,
+                totalPages = vo.totalPages,
+                page = vo.page,
+                size = vo.size,
             )
+        } else {
+            objectItemService.query(request).map {
+                Response(
+                    id = it.id,
+                    title = it.title,
+                    type = it.type,
+                    introduction = it.introduction,
+                    description = it.description,
+                    status = it.status,
+                    leader = it.leader,
+                    needMembers = it.needMembers,
+                    tags = it.tags,
+                    leaderMcId = it.leaderMcId,
+                    contactInformation = it.contactInformation,
+                    hasControlPassword = it.hasControlPassword,
+                )
+            }
         }
 
         return builder.ok().data(rs).build()
@@ -487,6 +513,7 @@ class ObjectItemController(
             val mcId: String?,
             val contact: String?,
             val reason: String?,
+            val skill: String?,
             val status: JoinApplicationStatus?,
             val createTime: LocalDateTime?,
             val updateTime: LocalDateTime?,
@@ -499,11 +526,17 @@ class ObjectItemController(
             mcId = application.mcId,
             contact = application.contact,
             reason = application.reason,
+            skill = application.skill,
             status = application.status,
             createTime = application.createTime,
             updateTime = application.updateTime,
         )
 
         return builder.ok().data(rs).build()
+    }
+
+    private companion object {
+        const val DEFAULT_PAGE_SIZE = 20
+        const val DEFAULT_SORT = "id,desc"
     }
 }

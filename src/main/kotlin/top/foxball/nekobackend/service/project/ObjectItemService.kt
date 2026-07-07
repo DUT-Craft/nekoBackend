@@ -89,6 +89,26 @@ data class ObjectItemResponse(
     val hasControlPassword: Boolean,
 )
 
+/** 项目条目分页响应。 */
+data class ObjectItemPageVO(
+    val content: List<ObjectItemResponse>,
+    val totalElements: Long,
+    val totalPages: Int,
+    val page: Int,
+    val size: Int,
+)
+
+/** 项目条目可排序字段。 */
+enum class ObjectItemSortProperty(val alias: String) {
+    ID("id"),
+    ;
+
+    companion object {
+        fun from(value: String): ObjectItemSortProperty? =
+            entries.firstOrNull { it.alias.equals(value, ignoreCase = true) }
+    }
+}
+
 /** 项目条目服务，负责项目条目的保存、批量保存、查询、批量查询、更新和批量更新。 */
 @Service
 interface ObjectItemService {
@@ -103,6 +123,13 @@ interface ObjectItemService {
 
     /** 查询项目条目列表，支持批量 ID 查询和字段过滤。 */
     fun query(request: ObjectItemQueryRequest): List<ObjectItemResponse>
+
+    /**
+     * 分页查询项目条目列表，支持排序。
+     *
+     * page 从 0 开始；sort 格式为 "属性,方向"（默认 id,desc）。
+     */
+    fun queryPage(request: ObjectItemQueryRequest, page: Int, size: Int, sort: String): ObjectItemPageVO
 
     /** 按项目状态查询对应的项目条目。 */
     fun findByStatus(status: ObjectItemStatus): List<ObjectItemResponse>

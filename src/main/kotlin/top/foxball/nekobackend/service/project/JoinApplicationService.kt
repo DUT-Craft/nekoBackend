@@ -10,6 +10,8 @@ data class JoinApplicationSaveRequest(
     val mcId: String = "",
     val contact: String = "",
     val reason: String = "",
+    /** 申请的岗位，对应项目招工需求 needMembers[].skill，可空。 */
+    val skill: String? = null,
 )
 
 /** 加入申请响应数据。 */
@@ -20,6 +22,7 @@ data class JoinApplicationResponse(
     val mcId: String?,
     val contact: String?,
     val reason: String?,
+    val skill: String?,
     val status: JoinApplicationStatus?,
     val createTime: LocalDateTime?,
     val updateTime: LocalDateTime?,

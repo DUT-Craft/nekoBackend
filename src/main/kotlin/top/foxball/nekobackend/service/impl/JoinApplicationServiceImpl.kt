@@ -29,6 +29,7 @@ class JoinApplicationServiceImpl(
             it.mcId = requireText(request.mcId, "申请人 Minecraft ID 不能为空", MAX_MC_ID_LENGTH, "申请人 Minecraft ID 不能超过 $MAX_MC_ID_LENGTH 个字符")
             it.contact = requireText(request.contact, "申请人联系方式不能为空", MAX_CONTACT_LENGTH, "申请人联系方式不能超过 $MAX_CONTACT_LENGTH 个字符")
             it.reason = requireText(request.reason, "申请理由不能为空")
+            it.skill = normalizeNullableText(request.skill, MAX_SKILL_LENGTH, "申请岗位不能超过 $MAX_SKILL_LENGTH 个字符")
             // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
             // 强制进入待处理，等待项目发起者或管理员处理。
             it.status = JoinApplicationStatus.PENDING
@@ -65,6 +66,18 @@ class JoinApplicationServiceImpl(
         return normalized
     }
 
+    private fun normalizeNullableText(value: String?): String? {
+        return value?.trim()?.ifBlank { null }
+    }
+
+    private fun normalizeNullableText(value: String?, maxLength: Int, tooLongMessage: String): String? {
+        val normalized = normalizeNullableText(value)
+        if (normalized != null && normalized.length > maxLength) {
+            throw ParamErrorException(tooLongMessage)
+        }
+        return normalized
+    }
+
     private fun JoinApplication.toResponse(): JoinApplicationResponse {
         return JoinApplicationResponse(
             id = id,
@@ -73,6 +86,7 @@ class JoinApplicationServiceImpl(
             mcId = mcId,
             contact = contact,
             reason = reason,
+            skill = skill,
             status = status,
             createTime = createTime,
             updateTime = updateTime,
@@ -83,5 +97,6 @@ class JoinApplicationServiceImpl(
         private const val MAX_NICK_NAME_LENGTH = 64
         private const val MAX_MC_ID_LENGTH = 64
         private const val MAX_CONTACT_LENGTH = 255
+        private const val MAX_SKILL_LENGTH = 64
     }
 }

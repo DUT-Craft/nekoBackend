@@ -39,6 +39,10 @@ class JoinApplication {
     @Column(name = "reason", nullable = false)
     var reason: String? = null
 
+    /** 申请的岗位，对应项目招工需求 needMembers[].skill，可空。 */
+    @Column(name = "skill", length = 64)
+    var skill: String? = null
+
     /** 申请状态，使用字符串形式保存枚举名称。 */
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)

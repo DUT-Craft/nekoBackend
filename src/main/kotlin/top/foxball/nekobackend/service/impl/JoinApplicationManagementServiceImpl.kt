@@ -18,6 +18,24 @@ class JoinApplicationManagementServiceImpl(
     private val joinApplicationRepository: JoinApplicationRepository,
 ) : JoinApplicationManagementService {
 
+    @Transactional(readOnly = true)
+    override fun list(
+        objectItemId: Int,
+        status: JoinApplicationStatus?,
+        request: ObjectItemManageVerifyRequest,
+    ): List<JoinApplicationResponse> {
+        verifyProject(objectItemId, request)
+        val applications = if (status != null) {
+            joinApplicationRepository.findByObjectItemIdAndStatus(objectItemId, status)
+        } else {
+            joinApplicationRepository.findByObjectItemId(objectItemId)
+        }
+        return applications.asSequence()
+            .sortedBy { it.id ?: Int.MAX_VALUE }
+            .map { it.toResponse() }
+            .toList()
+    }
+
     @Transactional
     override fun accept(
         objectItemId: Int,
@@ -73,6 +91,7 @@ class JoinApplicationManagementServiceImpl(
             mcId = mcId,
             contact = contact,
             reason = reason,
+            skill = skill,
             status = status,
             createTime = createTime,
             updateTime = updateTime,
