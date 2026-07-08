@@ -23,7 +23,7 @@ data class ObjectItemSaveRequest(
     val type: String = "",
     val introduction: String? = null,
     val description: String? = null,
-    val status: ObjectItemStatus? = ObjectItemStatus.PENDING,
+    var status: ObjectItemStatus? = ObjectItemStatus.PENDING,
     val leader: String? = null,
     val needMembers: List<NeedMemberItemRequest>? = null,
     val tags: List<String>? = null,
@@ -62,12 +62,18 @@ data class ObjectItemBatchUpdateRequest(
     val items: List<ObjectItemUpdateRequest> = emptyList(),
 )
 
+/** 项目条目批量删除请求。 */
+data class ObjectItemBatchDeleteRequest(
+    val ids: List<Int> = emptyList(),
+)
+
 /** 项目条目查询请求，支持按批量 ID 和常用字段过滤。 */
 data class ObjectItemQueryRequest(
     val ids: List<Int>? = null,
     val title: String? = null,
     val type: String? = null,
     val status: ObjectItemStatus? = null,
+    val statuses: List<ObjectItemStatus>? = null,
     val leader: String? = null,
     val leaderMcId: String? = null,
     val tags: List<String>? = null,
@@ -142,4 +148,7 @@ interface ObjectItemService {
 
     /** 批量更新项目条目。 */
     fun updateBatch(requests: List<ObjectItemUpdateRequest>): List<ObjectItemResponse>
+
+    /** 批量软删除项目条目（置为 DELETED）。不存在的 ID 抛出 [top.foxball.nekobackend.handlder.ResourceNotFoundException]。 */
+    fun deleteBatch(ids: List<Int>)
 }

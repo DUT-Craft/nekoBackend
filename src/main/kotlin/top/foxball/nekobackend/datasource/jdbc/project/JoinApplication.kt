@@ -48,6 +48,10 @@ class JoinApplication {
     @Column(name = "status", nullable = false, length = 32)
     var status: JoinApplicationStatus? = JoinApplicationStatus.PENDING
 
+    /** 拒绝理由，项目方 / 管理员拒绝申请时填写，仅 REJECTED 状态下有值，便于反馈给申请人。 */
+    @Column(name = "reject_reason", length = 255)
+    var rejectReason: String? = null
+
     /** 创建时间。 */
     @Column(name = "create_time", nullable = false)
     var createTime: LocalDateTime? = null

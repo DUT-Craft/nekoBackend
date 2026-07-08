@@ -49,6 +49,30 @@ class ObjectItemCommentManagementServiceImpl(
         return objectItemCommentRepository.save(comment).toResponse()
     }
 
+    @Transactional
+    override fun reviewByAdmin(
+        objectItemId: Int,
+        commentId: Int,
+        status: ObjectItemCommentStatus,
+    ): ObjectItemCommentResponse {
+        // 管理员无需项目控制密码，直接加载评论并改状态。
+        val comment = loadComment(commentId, objectItemId)
+        comment.status = status
+        return objectItemCommentRepository.save(comment).toResponse()
+    }
+
+    @Transactional
+    override fun delete(
+        objectItemId: Int,
+        commentId: Int,
+        request: ObjectItemManageVerifyRequest,
+    ) {
+        verifyProject(objectItemId, request)
+        val comment = loadComment(commentId, objectItemId)
+        comment.status = ObjectItemCommentStatus.DELETED
+        objectItemCommentRepository.save(comment)
+    }
+
     /** 核对项目控制密码，密码错误或不匹配由 ObjectItemManagementService 抛出相应异常。 */
     private fun verifyProject(objectItemId: Int, request: ObjectItemManageVerifyRequest) {
         objectItemManagementService.verify(objectItemId, request)

@@ -9,4 +9,7 @@ interface ObjectItemUpdateRepository : JpaRepository<ObjectItemUpdate, Int> {
     fun findByObjectItemId(objectItemId: Int): List<ObjectItemUpdate>
 
     fun findByObjectItemIdAndStatus(objectItemId: Int, status: ObjectItemUpdateStatus): List<ObjectItemUpdate>
+
+    /** 按状态查询全部项目动态（跨项目）。 */
+    fun findByStatus(status: ObjectItemUpdateStatus): List<ObjectItemUpdate>
 }

@@ -94,6 +94,18 @@ class ObjectItemUpdateManagementServiceImpl(
     }
 
     @Transactional
+    override fun reviewByAdmin(
+        objectItemId: Int,
+        updateId: Int,
+        status: ObjectItemUpdateStatus,
+    ): ObjectItemUpdateResponse {
+        // 管理员无需项目控制密码，直接加载动态并改状态。
+        val update = loadUpdate(updateId, objectItemId)
+        update.status = status
+        return objectItemUpdateRepository.save(update).toResponse()
+    }
+
+    @Transactional
     override fun delete(
         objectItemId: Int,
         updateId: Int,

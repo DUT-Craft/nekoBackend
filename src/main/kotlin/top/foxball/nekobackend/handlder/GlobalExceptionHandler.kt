@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.MissingServletRequestParameterException
@@ -35,6 +36,20 @@ class GlobalExceptionHandler {
     fun onBusinessException(ex: BusinessException): ResponseEntity<Response> {
         return builder.status(ex.status)
             .message(ex.message)
+            .build()
+    }
+
+    /**
+     * 处理方法级鉴权拒绝（如 [@RequireRole] 校验失败抛出的 AuthorizationDeniedException）。
+     *
+     * 注意：过滤器链上的拒绝由 RestAccessDeniedHandler 处理；此处兜底方法级 AOP 抛出的
+     * [AccessDeniedException]（发生在 DispatcherServlet 内，不会回传到过滤器链），
+     * 统一返回 403，避免落入兜底 500。
+     */
+    @ExceptionHandler(AccessDeniedException::class)
+    fun onAccessDeniedException(ex: AccessDeniedException): ResponseEntity<Response> {
+        return builder.forbidden()
+            .message(ex.message ?: "禁止访问")
             .build()
     }
 

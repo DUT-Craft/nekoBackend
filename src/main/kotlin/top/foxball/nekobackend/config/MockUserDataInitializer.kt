@@ -55,8 +55,14 @@ class MockUserDataInitializer(
             isQQNumber = false,
             contactInformation = mutableListOf("mock_user_admin@example.com"),
         )
-        userRepository.save(admin)
-        println("已生成模拟管理用户：$admin")
+        if (userRepository.findByUsername(admin.username) == null &&
+            userRepository.findByEmail(admin.email) == null
+        ) {
+            userRepository.save(admin)
+            println("已生成模拟管理用户：$admin")
+        } else {
+            println("模拟管理用户已存在，跳过：${admin.username}")
+        }
     }
 
     private fun buildMockUser(index: Int, now: LocalDateTime): User {

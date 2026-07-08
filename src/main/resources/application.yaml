@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 security:
   jwt:
@@ -104,7 +104,7 @@ spring:
     import: optional:file:.env[.properties]
   jpa:
     hibernate:
-      ddl-auto: create  # 每次启动时重新创建表结构
+      ddl-auto: ${DB_HIBERNATE_DDL_AUTO:none}  # 每次启动时重新创建表结构
     show-sql: false
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     properties:

@@ -24,6 +24,8 @@ data class JoinApplicationResponse(
     val reason: String?,
     val skill: String?,
     val status: JoinApplicationStatus?,
+    /** 拒绝理由，仅 REJECTED 状态下有值。 */
+    val rejectReason: String? = null,
     val createTime: LocalDateTime?,
     val updateTime: LocalDateTime?,
 )

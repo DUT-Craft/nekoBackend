@@ -9,4 +9,7 @@ interface ObjectItemCommentRepository : JpaRepository<ObjectItemComment, Int> {
     fun findByObjectItemId(objectItemId: Int): List<ObjectItemComment>
 
     fun findByObjectItemIdAndStatus(objectItemId: Int, status: ObjectItemCommentStatus): List<ObjectItemComment>
+
+    /** 按状态查询全部项目评论（跨项目）。 */
+    fun findByStatus(status: ObjectItemCommentStatus): List<ObjectItemComment>
 }

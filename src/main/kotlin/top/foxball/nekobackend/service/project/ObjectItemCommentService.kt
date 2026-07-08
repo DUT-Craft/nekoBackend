@@ -32,6 +32,13 @@ interface ObjectItemCommentService {
      */
     fun findByObjectItem(objectItemId: Int, status: ObjectItemCommentStatus?): List<ObjectItemCommentResponse>
 
+    /**
+     * 查询全部已审核通过的项目评论（跨项目，按 ID 升序）。
+     *
+     * 供首页聚合快照使用，仅返回 [ObjectItemCommentStatus.APPROVED]。
+     */
+    fun findApproved(): List<ObjectItemCommentResponse>
+
     /** 公开发表一条评论，固定进入待审核状态，审核通过后才会在公开列表展示。 */
     fun create(objectItemId: Int, request: ObjectItemCommentSaveRequest): ObjectItemCommentResponse
 }

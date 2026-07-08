@@ -97,12 +97,12 @@ class AdminObjectController(
         return builder.ok().data(application).build()
     }
 
-    /** 传入项目 ID 与控制密码，校验通过后拒绝指定的加入申请（置为 REJECTED）。 */
+    /** 传入项目 ID 与控制密码，校验通过后拒绝指定的加入申请（置为 REJECTED），可附带拒绝理由。 */
     @PostMapping("/{id}/join-applications/{applicationId}/reject")
     fun rejectJoinApplication(
         @PathVariable id: Int,
         @PathVariable applicationId: Int,
-        @RequestBody request: ObjectItemManageVerifyRequest,
+        @RequestBody request: JoinApplicationRejectRequest,
     ): ResponseEntity<Response> {
         val application = joinApplicationManagementService.reject(id, applicationId, request)
         return builder.ok().data(application).build()
@@ -183,5 +183,20 @@ class AdminObjectController(
     ): ResponseEntity<Response> {
         val comment = objectItemCommentManagementService.review(id, commentId, request)
         return builder.ok().data(comment).build()
+    }
+
+    /** 传入项目 ID 与控制密码，校验通过后软删除指定的项目评论（置为 DELETED）。 */
+    @DeleteMapping("/{id}/comments/{commentId}")
+    fun deleteComment(
+        @PathVariable id: Int,
+        @PathVariable commentId: Int,
+        @RequestParam controlPassword: String,
+    ): ResponseEntity<Response> {
+        objectItemCommentManagementService.delete(
+            id,
+            commentId,
+            ObjectItemManageVerifyRequest(controlPassword),
+        )
+        return builder.ok().build()
     }
 }

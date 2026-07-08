@@ -8,17 +8,9 @@ import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemRepository
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
-import top.foxball.nekobackend.service.project.NeedMemberItemRequest
-import top.foxball.nekobackend.service.project.NeedMemberItemResponse
-import top.foxball.nekobackend.service.project.ObjectItemPageVO
-import top.foxball.nekobackend.service.project.ObjectItemQueryRequest
-import top.foxball.nekobackend.service.project.ObjectItemResponse
-import top.foxball.nekobackend.service.project.ObjectItemSaveRequest
-import top.foxball.nekobackend.service.project.ObjectItemService
-import top.foxball.nekobackend.service.project.ObjectItemSortProperty
-import top.foxball.nekobackend.service.project.ObjectItemUpdateRequest
-import top.foxball.nekobackend.service.project.SortDirection
-import java.util.Locale
+import top.foxball.nekobackend.security.SecurityContexts
+import top.foxball.nekobackend.service.project.*
+import java.util.*
 
 @Service
 class ObjectItemServiceImpl(
@@ -27,7 +19,9 @@ class ObjectItemServiceImpl(
 
     @Transactional
     override fun save(request: ObjectItemSaveRequest): ObjectItemResponse {
-        return objectItemRepository.save(request.toEntity()).toResponse()
+        request.status = ObjectItemStatus.RECRUITING
+        val entity = request.toEntity()
+        return objectItemRepository.save(entity).toResponse()
     }
 
     @Transactional
@@ -39,7 +33,12 @@ class ObjectItemServiceImpl(
 
     @Transactional(readOnly = true)
     override fun findById(id: Int): ObjectItemResponse {
-        return findObjectItem(id).toResponse()
+        val item = findObjectItem(id)
+        // 非管理员只能查看公开状态项目；查到非公开状态时不泄露存在性。
+        if (!SecurityContexts.isAdmin() && item.status !in PUBLIC_STATUSES) {
+            throw ResourceNotFoundException("项目条目不存在：$id")
+        }
+        return item.toResponse()
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +91,16 @@ class ObjectItemServiceImpl(
         val normalizedLeader = normalizeNullableText(request.leader)
         val normalizedLeaderMcId = normalizeNullableText(request.leaderMcId)
         val normalizedTags = cleanTags(request.tags)
+        val requestedStatuses = normalizeStatuses(request.status, request.statuses)
+        // 管理员（带 JWT）：未传状态则不过滤（全部状态），传了则按传入过滤。
+        // 非管理员：只能看到公开状态，可见集恒为「公开状态」与「传入状态」的交集；
+        //           未传状态时即公开状态全集，绝不返回 PENDING / REJECTED / DELETED。
+        val visibleStatuses: Set<ObjectItemStatus> = if (SecurityContexts.isAdmin()) {
+            requestedStatuses
+        } else {
+            if (requestedStatuses.isEmpty()) PUBLIC_STATUSES else requestedStatuses.intersect(PUBLIC_STATUSES)
+        }
+        val filterByStatus = requestedStatuses.isNotEmpty() || !SecurityContexts.isAdmin()
 
         val source = if (ids.isNullOrEmpty()) {
             objectItemRepository.findAll()
@@ -102,11 +111,16 @@ class ObjectItemServiceImpl(
         return source.asSequence()
             .filter { normalizedTitle == null || it.title?.contains(normalizedTitle, ignoreCase = true) == true }
             .filter { normalizedType == null || it.type?.equals(normalizedType, ignoreCase = true) == true }
-            .filter { request.status == null || it.status == request.status }
+            .filter { !filterByStatus || it.status in visibleStatuses }
             .filter { normalizedLeader == null || it.leader?.contains(normalizedLeader, ignoreCase = true) == true }
             .filter { normalizedLeaderMcId == null || it.leaderMcId?.equals(normalizedLeaderMcId, ignoreCase = true) == true }
             .filter { normalizedTags.isEmpty() || it.containsAllTags(normalizedTags) }
             .toList()
+    }
+
+    /** 合并单状态 [status] 与多状态 [statuses] 为去重集合，两者均为空时返回空集表示不过滤。 */
+    private fun normalizeStatuses(status: ObjectItemStatus?, statuses: List<ObjectItemStatus>?): Set<ObjectItemStatus> {
+        return (listOfNotNull(status) + statuses.orEmpty()).toSet()
     }
 
     private fun parseSort(sort: String): Pair<ObjectItemSortProperty, SortDirection> {
@@ -127,6 +141,10 @@ class ObjectItemServiceImpl(
 
     @Transactional(readOnly = true)
     override fun findByStatus(status: ObjectItemStatus): List<ObjectItemResponse> {
+        // 非管理员按非公开状态查询时直接返回空，不泄露该状态数据是否存在。
+        if (!SecurityContexts.isAdmin() && status !in PUBLIC_STATUSES) {
+            return emptyList()
+        }
         return objectItemRepository.findByStatus(status)
             .asSequence()
             .sortedBy { it.id ?: Int.MAX_VALUE }
@@ -176,6 +194,14 @@ class ObjectItemServiceImpl(
 
         return objectItemRepository.saveAll(objectItems)
             .map { it.toResponse() }
+    }
+
+    @Transactional
+    override fun deleteBatch(ids: List<Int>) {
+        // 软删除：复用批量更新的去重 / 存在性校验，将每个项目置为 DELETED。
+        validateBatchSize(ids, "批量删除项目条目不能为空")
+        val deleteRequests = ids.map { ObjectItemUpdateRequest(id = it, status = ObjectItemStatus.DELETED) }
+        updateBatch(deleteRequests)
     }
 
     private fun ObjectItemSaveRequest.toEntity(): ObjectItem {
@@ -367,5 +393,18 @@ class ObjectItemServiceImpl(
         private const val MAX_CONTROL_PASSWORD_LENGTH = 255
         private const val MAX_TAG_LENGTH = 32
         private const val MAX_PAGE_SIZE = 100
+
+        /**
+         * 对普通用户 / 匿名访客公开的项目状态集合。
+         *
+         * PENDING / REJECTED / DELETED 属于审核中或已删除的非公开状态，仅管理员可见。
+         */
+        private val PUBLIC_STATUSES: Set<ObjectItemStatus> = setOf(
+            ObjectItemStatus.APPROVED,
+            ObjectItemStatus.PREPARING,
+            ObjectItemStatus.RECRUITING,
+            ObjectItemStatus.IN_PROGRESS,
+            ObjectItemStatus.PAUSED,
+        )
     }
 }

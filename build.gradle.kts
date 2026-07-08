@@ -1,3 +1,6 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     kotlin("jvm") version "2.3.21"
     kotlin("plugin.spring") version "2.3.21"
@@ -93,4 +96,14 @@ allOpen {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// 为最终可执行 jar 追加构建时间戳（ISO 8601 basic 格式，文件名安全）
+// 产物形如 NekoBackend-0.0.1-SNAPSHOT-20260708T143025.jar
+tasks.withType<org.springframework.boot.gradle.tasks.bundling.BootJar>().configureEach {
+    archiveVersion.set(
+        project.version.toString() + "-" + DateTimeFormatter
+            .ofPattern("yyyyMMdd'T'HHmmss")
+            .format(LocalDateTime.now())
+    )
 }

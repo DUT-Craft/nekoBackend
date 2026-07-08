@@ -192,6 +192,7 @@ class ObjectItemController(
         @RequestParam(required = false) title: String?,
         @RequestParam(required = false) type: String?,
         @RequestParam(required = false) status: ObjectItemStatus?,
+        @RequestParam(required = false) statuses: List<ObjectItemStatus>?,
         @RequestParam(required = false) leader: String?,
         @RequestParam(required = false) leaderMcId: String?,
         @RequestParam(required = false) tags: List<String>?,
@@ -204,6 +205,7 @@ class ObjectItemController(
             title = title,
             type = type,
             status = status,
+            statuses = statuses,
             leader = leader,
             leaderMcId = leaderMcId,
             tags = tags,
@@ -399,6 +401,24 @@ class ObjectItemController(
         return builder.ok().data(rs).build()
     }
 
+    /** 批量软删除项目条目（置为 DELETED）。 */
+    @DeleteMapping("/batch")
+    fun deleteBatch(@RequestBody request: ObjectItemBatchDeleteRequest): ResponseEntity<Response> {
+        objectItemService.deleteBatch(request.ids)
+
+        data class Response(
+            val deleted: Boolean,
+            val ids: List<Int>,
+        )
+
+        val rs = Response(
+            deleted = true,
+            ids = request.ids,
+        )
+
+        return builder.ok().data(rs).build()
+    }
+
     /** 按项目 ID 查询项目动态列表。 */
     @GetMapping("/{id}/updates")
     fun listUpdates(
@@ -515,6 +535,7 @@ class ObjectItemController(
             val reason: String?,
             val skill: String?,
             val status: JoinApplicationStatus?,
+            val rejectReason: String?,
             val createTime: LocalDateTime?,
             val updateTime: LocalDateTime?,
         )
@@ -528,6 +549,7 @@ class ObjectItemController(
             reason = application.reason,
             skill = application.skill,
             status = application.status,
+            rejectReason = application.rejectReason,
             createTime = application.createTime,
             updateTime = application.updateTime,
         )

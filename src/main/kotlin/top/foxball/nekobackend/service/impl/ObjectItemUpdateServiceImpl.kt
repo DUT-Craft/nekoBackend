@@ -30,6 +30,15 @@ class ObjectItemUpdateServiceImpl(
             .toList()
     }
 
+    @Transactional(readOnly = true)
+    override fun findApproved(): List<ObjectItemUpdateResponse> {
+        return objectItemUpdateRepository.findByStatus(ObjectItemUpdateStatus.APPROVED)
+            .asSequence()
+            .sortedBy { it.id ?: Int.MAX_VALUE }
+            .map { it.toResponse() }
+            .toList()
+    }
+
     private fun ensureObjectItemExists(objectItemId: Int) {
         if (!objectItemRepository.existsById(objectItemId)) {
             throw ResourceNotFoundException("项目条目不存在")

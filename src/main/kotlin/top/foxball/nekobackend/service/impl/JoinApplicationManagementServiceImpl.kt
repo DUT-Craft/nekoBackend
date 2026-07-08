@@ -8,6 +8,7 @@ import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
 import top.foxball.nekobackend.service.project.JoinApplicationManagementService
+import top.foxball.nekobackend.service.project.JoinApplicationRejectRequest
 import top.foxball.nekobackend.service.project.JoinApplicationResponse
 import top.foxball.nekobackend.service.project.ObjectItemManageVerifyRequest
 import top.foxball.nekobackend.service.project.ObjectItemManagementService
@@ -52,12 +53,22 @@ class JoinApplicationManagementServiceImpl(
     override fun reject(
         objectItemId: Int,
         applicationId: Int,
-        request: ObjectItemManageVerifyRequest,
+        request: JoinApplicationRejectRequest,
     ): JoinApplicationResponse {
-        verifyProject(objectItemId, request)
+        verifyProject(objectItemId, ObjectItemManageVerifyRequest(request.controlPassword))
         val application = loadApplication(applicationId, objectItemId)
         application.status = JoinApplicationStatus.REJECTED
+        application.rejectReason = normalizeRejectReason(request.rejectReason)
         return joinApplicationRepository.save(application).toResponse()
+    }
+
+    /** 规范化拒绝理由：去空白，空字符串记为 null；校验最大长度。 */
+    private fun normalizeRejectReason(rejectReason: String?): String? {
+        val normalized = rejectReason?.trim()?.ifBlank { null }
+        if (normalized != null && normalized.length > MAX_REJECT_REASON_LENGTH) {
+            throw ParamErrorException("拒绝理由不能超过 $MAX_REJECT_REASON_LENGTH 个字符")
+        }
+        return normalized
     }
 
     /** 核对项目控制密码，密码错误或不匹配由 ObjectItemManagementService 抛出相应异常。 */
@@ -93,8 +104,13 @@ class JoinApplicationManagementServiceImpl(
             reason = reason,
             skill = skill,
             status = status,
+            rejectReason = rejectReason,
             createTime = createTime,
             updateTime = updateTime,
         )
+    }
+
+    private companion object {
+        private const val MAX_REJECT_REASON_LENGTH = 255
     }
 }

@@ -64,6 +64,19 @@ interface ObjectItemUpdateManagementService {
         request: ObjectItemUpdateManageUpdateRequest,
     ): ObjectItemUpdateResponse
 
+    /**
+     * 管理员审核指定的项目动态（不校验项目控制密码）。
+     *
+     * 鉴权由调用方（Controller 层 [top.foxball.nekobackend.security.permission.RequireRole]("ADMIN")）保证；
+     * 本方法仅加载动态并改状态，不复核项目密码。动态不存在或不属于该项目抛出
+     * [top.foxball.nekobackend.handlder.ResourceNotFoundException]。
+     */
+    fun reviewByAdmin(
+        objectItemId: Int,
+        updateId: Int,
+        status: ObjectItemUpdateStatus,
+    ): ObjectItemUpdateResponse
+
     /** 校验项目控制密码后软删除指定的项目动态（置为 DELETED）。 */
     fun delete(
         objectItemId: Int,

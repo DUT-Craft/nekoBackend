@@ -53,6 +53,7 @@ class SecurityConfig(
                         "/api/auth/register",
                         "/api/auth/email-code/register",
                         "/api/project/**",
+                        "/api/public/**",
                         // 项目管理接口使用项目控制密码鉴权（每次请求都需核对），不走 JWT 认证。
                         "/api/admin/project/object-items/**",
                     ).permitAll()

@@ -4,6 +4,16 @@ import org.springframework.stereotype.Service
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 
 /**
+ * 拒绝加入申请请求，携带项目控制密码做身份校验，并可选填写拒绝理由。
+ *
+ * [rejectReason] 为可选，便于反馈给申请人；不填则置空（清除历史理由）。
+ */
+data class JoinApplicationRejectRequest(
+    val controlPassword: String = "",
+    val rejectReason: String? = null,
+)
+
+/**
  * 项目加入申请管理服务，基于项目控制密码对加入申请进行审核。
  *
  * 每个方法都会先通过 [ObjectItemManagementService.verify] 核对项目 ID + 项目控制密码，
@@ -31,10 +41,10 @@ interface JoinApplicationManagementService {
         request: ObjectItemManageVerifyRequest,
     ): JoinApplicationResponse
 
-    /** 校验项目控制密码后拒绝指定的加入申请（置为 REJECTED）。 */
+    /** 校验项目控制密码后拒绝指定的加入申请（置为 REJECTED），可附带拒绝理由反馈给申请人。 */
     fun reject(
         objectItemId: Int,
         applicationId: Int,
-        request: ObjectItemManageVerifyRequest,
+        request: JoinApplicationRejectRequest,
     ): JoinApplicationResponse
 }

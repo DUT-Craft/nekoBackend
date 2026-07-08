@@ -88,6 +88,7 @@ class JoinApplicationServiceImpl(
             reason = reason,
             skill = skill,
             status = status,
+            rejectReason = rejectReason,
             createTime = createTime,
             updateTime = updateTime,
         )

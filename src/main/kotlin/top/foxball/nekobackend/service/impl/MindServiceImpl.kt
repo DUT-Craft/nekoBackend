@@ -7,6 +7,7 @@ import top.foxball.nekobackend.datasource.jdbc.project.MindRepository
 import top.foxball.nekobackend.datasource.jdbc.project.MindStatus
 import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
+import top.foxball.nekobackend.security.SecurityContexts
 import top.foxball.nekobackend.service.project.MindPageVO
 import top.foxball.nekobackend.service.project.MindQueryRequest
 import top.foxball.nekobackend.service.project.MindResponse
@@ -35,7 +36,12 @@ class MindServiceImpl(
 
     @Transactional(readOnly = true)
     override fun findById(id: Int): MindResponse {
-        return findMind(id).toResponse()
+        val mind = findMind(id)
+        // 非管理员只能查看审核通过的想法；查到其他状态时不泄露存在性。
+        if (!SecurityContexts.isAdmin() && mind.status != MindStatus.APPROVED) {
+            throw ResourceNotFoundException("想法不存在：$id")
+        }
+        return mind.toResponse()
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +94,17 @@ class MindServiceImpl(
         val normalizedTitle = normalizeNullableText(request.title)
         val normalizedNickName = normalizeNullableText(request.nickName)
         val normalizedMcId = normalizeNullableText(request.mcId)
-        val statuses = normalizeStatuses(request.status, request.statuses)
+        val requestedStatuses = normalizeStatuses(request.status, request.statuses)
+        // 管理员（带 JWT）：未传状态则不过滤（全部状态），传了则按传入过滤。
+        // 非管理员：只能看到 APPROVED，可见集恒为「APPROVED」与「传入状态」的交集；
+        //           未传状态时即 APPROVED，绝不返回 PENDING / REJECTED / DELETED。
+        val visibleStatuses: Set<MindStatus> = if (SecurityContexts.isAdmin()) {
+            requestedStatuses
+        } else {
+            if (requestedStatuses.isEmpty()) setOf(MindStatus.APPROVED)
+            else requestedStatuses.intersect(setOf(MindStatus.APPROVED))
+        }
+        val filterByStatus = requestedStatuses.isNotEmpty() || !SecurityContexts.isAdmin()
 
         val source = if (ids.isNullOrEmpty()) {
             mindRepository.findAll()
@@ -99,7 +115,7 @@ class MindServiceImpl(
         return source.asSequence()
             .filter { normalizedTitle == null || it.title?.contains(normalizedTitle, ignoreCase = true) == true }
             .filter { normalizedNickName == null || it.nickName?.contains(normalizedNickName, ignoreCase = true) == true }
-            .filter { statuses.isEmpty() || it.status in statuses }
+            .filter { !filterByStatus || it.status in visibleStatuses }
             .filter { normalizedMcId == null || it.mcId?.equals(normalizedMcId, ignoreCase = true) == true }
             .toList()
     }
@@ -122,6 +138,10 @@ class MindServiceImpl(
 
     @Transactional(readOnly = true)
     override fun findByStatus(status: MindStatus): List<MindResponse> {
+        // 非管理员按非公开状态查询时直接返回空，不泄露该状态数据是否存在。
+        if (!SecurityContexts.isAdmin() && status != MindStatus.APPROVED) {
+            return emptyList()
+        }
         return mindRepository.findByStatus(status)
             .asSequence()
             .sortedBy { it.id ?: Int.MAX_VALUE }
@@ -132,7 +152,16 @@ class MindServiceImpl(
     @Transactional(readOnly = true)
     override fun findByStatuses(statuses: List<MindStatus>): List<MindResponse> {
         val normalizedStatuses = normalizeRequiredStatuses(statuses)
-        return mindRepository.findByStatusIn(normalizedStatuses)
+        // 非管理员只能查询 APPROVED：把传入状态集与 APPROVED 取交集，交集为空直接返回。
+        val visibleStatuses = if (SecurityContexts.isAdmin()) {
+            normalizedStatuses
+        } else {
+            normalizedStatuses.intersect(setOf(MindStatus.APPROVED))
+        }
+        if (visibleStatuses.isEmpty()) {
+            return emptyList()
+        }
+        return mindRepository.findByStatusIn(visibleStatuses)
             .asSequence()
             .sortedBy { it.id ?: Int.MAX_VALUE }
             .map { it.toResponse() }

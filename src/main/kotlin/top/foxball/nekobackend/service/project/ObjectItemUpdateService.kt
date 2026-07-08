@@ -26,4 +26,11 @@ interface ObjectItemUpdateService {
      * 若显式传入 [status]，则按指定状态过滤。
      */
     fun findByObjectItem(objectItemId: Int, status: ObjectItemUpdateStatus?): List<ObjectItemUpdateResponse>
+
+    /**
+     * 查询全部已审核通过的项目动态（跨项目，按 ID 升序）。
+     *
+     * 供首页聚合快照使用，仅返回 [ObjectItemUpdateStatus.APPROVED]。
+     */
+    fun findApproved(): List<ObjectItemUpdateResponse>
 }

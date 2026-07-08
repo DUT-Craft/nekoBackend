@@ -31,6 +31,15 @@ class ObjectItemCommentServiceImpl(
             .toList()
     }
 
+    @Transactional(readOnly = true)
+    override fun findApproved(): List<ObjectItemCommentResponse> {
+        return objectItemCommentRepository.findByStatus(ObjectItemCommentStatus.APPROVED)
+            .asSequence()
+            .sortedBy { it.id ?: Int.MAX_VALUE }
+            .map { it.toResponse() }
+            .toList()
+    }
+
     @Transactional
     override fun create(objectItemId: Int, request: ObjectItemCommentSaveRequest): ObjectItemCommentResponse {
         val resolvedItemId = requirePositiveItemId(objectItemId)
