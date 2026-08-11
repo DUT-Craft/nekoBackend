@@ -1,0 +1,11 @@
+.git
+.gradle
+.idea
+.kotlin
+build
+logs
+storage
+.env
+*.iml
+docs
+.codemoss

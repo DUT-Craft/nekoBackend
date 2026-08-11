@@ -62,6 +62,7 @@ data class MindResponse(
     val mcId: String?,
     val createTime: LocalDateTime?,
     val updateTime: LocalDateTime?,
+    val trackingToken: String? = null,
 )
 
 /** 想法分页响应，对应前端 MindPageVO。 */
@@ -103,6 +104,9 @@ enum class SortDirection {
 interface MindService {
     /** 保存单个想法。 */
     fun save(request: MindSaveRequest): MindResponse
+
+    /** Verify an anonymous submission tracking token and return its current status. */
+    fun findTracked(id: Int, trackingToken: String): MindResponse
 
     /** 批量保存想法。 */
     fun saveBatch(requests: List<MindSaveRequest>): List<MindResponse>

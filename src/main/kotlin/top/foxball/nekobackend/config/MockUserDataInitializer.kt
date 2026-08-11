@@ -2,6 +2,7 @@ package top.foxball.nekobackend.config
 
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import top.foxball.nekobackend.datasource.jdbc.Status
@@ -13,6 +14,7 @@ import java.time.LocalDateTime
  * 应用启动后自动生成用户模拟数据。
  */
 @Component
+@ConditionalOnProperty(prefix = "neko.demo-data", name = ["enabled"], havingValue = "true")
 class MockUserDataInitializer(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,

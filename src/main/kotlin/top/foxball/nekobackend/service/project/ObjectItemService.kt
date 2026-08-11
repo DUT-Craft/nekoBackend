@@ -29,6 +29,8 @@ data class ObjectItemSaveRequest(
     val tags: List<String>? = null,
     val leaderMcId: String? = null,
     val contactInformation: String? = null,
+    val coverImageUrl: String? = null,
+    val progress: Int? = null,
     val controlPassword: String? = null,
 )
 
@@ -54,6 +56,8 @@ data class ObjectItemUpdateRequest(
     val tags: List<String>? = null,
     val leaderMcId: String? = null,
     val contactInformation: String? = null,
+    val coverImageUrl: String? = null,
+    val progress: Int? = null,
     val controlPassword: String? = null,
 )
 
@@ -92,6 +96,8 @@ data class ObjectItemResponse(
     val tags: List<String>,
     val leaderMcId: String?,
     val contactInformation: String?,
+    val coverImageUrl: String?,
+    val progress: Int?,
     val hasControlPassword: Boolean,
 )
 

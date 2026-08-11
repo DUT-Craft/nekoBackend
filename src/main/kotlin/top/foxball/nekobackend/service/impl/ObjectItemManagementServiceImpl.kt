@@ -14,6 +14,7 @@ import top.foxball.nekobackend.service.project.ObjectItemManageUpdateRequest
 import top.foxball.nekobackend.service.project.ObjectItemManageVerifyRequest
 import top.foxball.nekobackend.service.project.ObjectItemManagementService
 import top.foxball.nekobackend.service.project.ObjectItemPasswordChangeRequest
+import top.foxball.nekobackend.service.project.ProjectControlPasswordPolicy
 import top.foxball.nekobackend.service.project.ObjectItemResponse
 import top.foxball.nekobackend.service.project.ObjectItemService
 import top.foxball.nekobackend.service.project.ObjectItemUpdateRequest
@@ -49,6 +50,8 @@ class ObjectItemManagementServiceImpl(
                 tags = request.tags,
                 leaderMcId = request.leaderMcId,
                 contactInformation = request.contactInformation,
+                coverImageUrl = request.coverImageUrl,
+                progress = request.progress,
             ),
         )
     }
@@ -58,7 +61,9 @@ class ObjectItemManagementServiceImpl(
         val item = loadAndVerify(id, request.controlPassword)
         // 新密码不能为空：项目控制密码是当前唯一的管理凭证，清空将导致项目无法再被管理。
         // 直接落库 BCrypt 散列值，不走 ObjectItemService（其内部仅保存明文）。
-        item.controlPassword = passwordEncoder.encode(requireNewPassword(request.newControlPassword))
+        item.controlPassword = passwordEncoder.encode(
+            ProjectControlPasswordPolicy.normalizeAndValidate(requireNewPassword(request.newControlPassword)),
+        )
         return objectItemRepository.save(item).toResponse()
     }
 
@@ -151,6 +156,8 @@ class ObjectItemManagementServiceImpl(
             tags = tags.orEmpty().toList(),
             leaderMcId = leaderMcId,
             contactInformation = contactInformation,
+            coverImageUrl = coverImageUrl,
+            progress = progress,
             hasControlPassword = !controlPassword.isNullOrBlank(),
         )
     }

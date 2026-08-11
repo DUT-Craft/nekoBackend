@@ -33,6 +33,8 @@ data class ObjectItemManageUpdateRequest(
     val tags: List<String>? = null,
     val leaderMcId: String? = null,
     val contactInformation: String? = null,
+    val coverImageUrl: String? = null,
+    val progress: Int? = null,
 )
 
 /** 项目控制密码修改请求。 */

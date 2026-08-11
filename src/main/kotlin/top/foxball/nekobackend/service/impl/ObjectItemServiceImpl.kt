@@ -2,6 +2,7 @@ package top.foxball.nekobackend.service.impl
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.security.crypto.password.PasswordEncoder
 import top.foxball.nekobackend.datasource.jdbc.project.NeedMemberItem
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItem
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemRepository
@@ -15,19 +16,29 @@ import java.util.*
 @Service
 class ObjectItemServiceImpl(
     private val objectItemRepository: ObjectItemRepository,
+    private val passwordEncoder: PasswordEncoder,
 ) : ObjectItemService {
 
     @Transactional
     override fun save(request: ObjectItemSaveRequest): ObjectItemResponse {
-        request.status = ObjectItemStatus.RECRUITING
         val entity = request.toEntity()
+        entity.controlPassword = passwordEncoder.encode(
+            ProjectControlPasswordPolicy.normalizeAndValidate(request.controlPassword),
+        )
         return objectItemRepository.save(entity).toResponse()
     }
 
     @Transactional
     override fun saveBatch(requests: List<ObjectItemSaveRequest>): List<ObjectItemResponse> {
         validateBatchSize(requests, "批量保存项目条目不能为空")
-        return objectItemRepository.saveAll(requests.map { it.toEntity() })
+        val entities = requests.map { request ->
+            request.toEntity().also {
+                it.controlPassword = passwordEncoder.encode(
+                    ProjectControlPasswordPolicy.normalizeAndValidate(request.controlPassword),
+                )
+            }
+        }
+        return objectItemRepository.saveAll(entities)
             .map { it.toResponse() }
     }
 
@@ -222,7 +233,12 @@ class ObjectItemServiceImpl(
                 MAX_CONTACT_INFORMATION_LENGTH,
                 "联系方式不能超过 $MAX_CONTACT_INFORMATION_LENGTH 个字符",
             )
-            it.controlPassword = normalizeNullableText(controlPassword, MAX_CONTROL_PASSWORD_LENGTH, "项目控制密码不能超过 $MAX_CONTROL_PASSWORD_LENGTH 个字符")
+            it.coverImageUrl = normalizeNullableText(
+                coverImageUrl,
+                MAX_COVER_IMAGE_URL_LENGTH,
+                "Project cover image URL must not exceed $MAX_COVER_IMAGE_URL_LENGTH characters.",
+            )
+            it.progress = normalizeProgress(progress)
         }
     }
 
@@ -249,8 +265,16 @@ class ObjectItemServiceImpl(
         request.contactInformation?.let {
             contactInformation = normalizeNullableText(it, MAX_CONTACT_INFORMATION_LENGTH, "联系方式不能超过 $MAX_CONTACT_INFORMATION_LENGTH 个字符")
         }
+        request.coverImageUrl?.let {
+            coverImageUrl = normalizeNullableText(
+                it,
+                MAX_COVER_IMAGE_URL_LENGTH,
+                "Project cover image URL must not exceed $MAX_COVER_IMAGE_URL_LENGTH characters.",
+            )
+        }
+        request.progress?.let { progress = normalizeProgress(it) }
         request.controlPassword?.let {
-            controlPassword = normalizeNullableText(it, MAX_CONTROL_PASSWORD_LENGTH, "项目控制密码不能超过 $MAX_CONTROL_PASSWORD_LENGTH 个字符")
+            controlPassword = passwordEncoder.encode(ProjectControlPasswordPolicy.normalizeAndValidate(it))
         }
     }
 
@@ -312,6 +336,14 @@ class ObjectItemServiceImpl(
         return normalized
     }
 
+    private fun normalizeProgress(value: Int?): Int {
+        val normalized = value ?: 0
+        if (normalized !in 0..100) {
+            throw ParamErrorException("Project progress must be between 0 and 100.")
+        }
+        return normalized
+    }
+
     private fun cleanNeedMembers(items: List<NeedMemberItemRequest>?): List<NeedMemberItem> {
         val normalizedItems = items.orEmpty()
         if (normalizedItems.size > MAX_NEED_MEMBER_SIZE) {
@@ -367,6 +399,8 @@ class ObjectItemServiceImpl(
             tags = tags.orEmpty().toList(),
             leaderMcId = leaderMcId,
             contactInformation = contactInformation,
+            coverImageUrl = coverImageUrl,
+            progress = progress,
             hasControlPassword = !controlPassword.isNullOrBlank(),
         )
     }
@@ -390,7 +424,7 @@ class ObjectItemServiceImpl(
         private const val MAX_NEED_MEMBER_CONTEXT_LENGTH = 255
         private const val MAX_LEADER_MC_ID_LENGTH = 64
         private const val MAX_CONTACT_INFORMATION_LENGTH = 255
-        private const val MAX_CONTROL_PASSWORD_LENGTH = 255
+        private const val MAX_COVER_IMAGE_URL_LENGTH = 1024
         private const val MAX_TAG_LENGTH = 32
         private const val MAX_PAGE_SIZE = 100
 

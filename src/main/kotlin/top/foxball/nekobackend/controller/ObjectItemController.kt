@@ -7,6 +7,7 @@ import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemUpdateStatus
 import top.foxball.nekobackend.service.project.*
+import top.foxball.nekobackend.security.permission.RequireRole
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 import java.time.LocalDateTime
@@ -69,6 +70,7 @@ class ObjectItemController(
 
     /** 批量保存项目条目。 */
     @PostMapping("/batch")
+    @RequireRole("ADMIN")
     fun saveBatch(@RequestBody request: ObjectItemBatchSaveRequest): ResponseEntity<Response> {
         val items = objectItemService.saveBatch(request.items)
 
@@ -322,6 +324,7 @@ class ObjectItemController(
 
     /** 更新单个项目条目。 */
     @PutMapping("/{id}")
+    @RequireRole("ADMIN")
     fun update(
         @PathVariable id: Int,
         @RequestBody request: ObjectItemUpdateRequest,
@@ -363,6 +366,7 @@ class ObjectItemController(
 
     /** 批量更新项目条目。 */
     @PutMapping("/batch")
+    @RequireRole("ADMIN")
     fun updateBatch(@RequestBody request: ObjectItemBatchUpdateRequest): ResponseEntity<Response> {
         val items = objectItemService.updateBatch(request.items)
 
@@ -403,6 +407,7 @@ class ObjectItemController(
 
     /** 批量软删除项目条目（置为 DELETED）。 */
     @DeleteMapping("/batch")
+    @RequireRole("ADMIN")
     fun deleteBatch(@RequestBody request: ObjectItemBatchDeleteRequest): ResponseEntity<Response> {
         objectItemService.deleteBatch(request.ids)
 
@@ -538,6 +543,7 @@ class ObjectItemController(
             val rejectReason: String?,
             val createTime: LocalDateTime?,
             val updateTime: LocalDateTime?,
+            val trackingToken: String?,
         )
 
         val rs = Response(
@@ -552,9 +558,21 @@ class ObjectItemController(
             rejectReason = application.rejectReason,
             createTime = application.createTime,
             updateTime = application.updateTime,
+            trackingToken = application.trackingToken,
         )
 
         return builder.ok().data(rs).build()
+    }
+
+    @GetMapping("/{id}/join-applications/{applicationId}/status")
+    fun getTrackedJoinApplication(
+        @PathVariable id: Int,
+        @PathVariable applicationId: Int,
+        @RequestHeader(name = "X-Submission-Tracking-Token", required = false) trackingToken: String?,
+    ): ResponseEntity<Response> {
+        return builder.ok()
+            .data(joinApplicationService.findTracked(id, applicationId, trackingToken.orEmpty()))
+            .build()
     }
 
     private companion object {

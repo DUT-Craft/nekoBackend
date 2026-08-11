@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -18,6 +19,7 @@ import top.foxball.nekobackend.service.project.MindQueryRequest
 import top.foxball.nekobackend.service.project.MindSaveRequest
 import top.foxball.nekobackend.service.project.MindService
 import top.foxball.nekobackend.service.project.MindUpdateRequest
+import top.foxball.nekobackend.security.permission.RequireRole
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 import java.time.LocalDateTime
@@ -51,6 +53,7 @@ class MindController(
             val mcId: String?,
             val createTime: LocalDateTime?,
             val updateTime: LocalDateTime?,
+            val trackingToken: String?,
         )
 
         val rs = Response(
@@ -62,13 +65,24 @@ class MindController(
             mcId = mind.mcId,
             createTime = mind.createTime,
             updateTime = mind.updateTime,
+            trackingToken = mind.trackingToken,
         )
 
         return builder.ok().data(rs).build()
     }
 
+    @GetMapping("/{id}/status")
+    fun getTrackedStatus(
+        @PathVariable id: Int,
+        @RequestHeader(name = "X-Submission-Tracking-Token", required = false) trackingToken: String?,
+    ): ResponseEntity<Response> {
+        val mind = mindService.findTracked(id, trackingToken.orEmpty())
+        return builder.ok().data(mind).build()
+    }
+
     /** 批量保存想法。 */
     @PostMapping("/batch")
+    @RequireRole("ADMIN")
     fun saveBatch(@RequestBody request: MindBatchSaveRequest): ResponseEntity<Response> {
         val minds = mindService.saveBatch(request.items)
 
@@ -306,6 +320,7 @@ class MindController(
 
     /** 更新单个想法。 */
     @PutMapping("/{id}")
+    @RequireRole("ADMIN")
     fun update(
         @PathVariable id: Int,
         @RequestBody request: MindUpdateRequest,
@@ -339,6 +354,7 @@ class MindController(
 
     /** 批量更新想法。 */
     @PutMapping("/batch")
+    @RequireRole("ADMIN")
     fun updateBatch(@RequestBody request: MindBatchUpdateRequest): ResponseEntity<Response> {
         val minds = mindService.updateBatch(request.items)
 
@@ -371,6 +387,7 @@ class MindController(
 
     /** 删除单个想法。 */
     @DeleteMapping("/{id}")
+    @RequireRole("ADMIN")
     fun delete(@PathVariable id: Int): ResponseEntity<Response> {
         mindService.delete(id)
 
@@ -389,6 +406,7 @@ class MindController(
 
     /** 批量删除想法。 */
     @DeleteMapping("/batch")
+    @RequireRole("ADMIN")
     fun deleteBatch(@RequestBody request: MindBatchDeleteRequest): ResponseEntity<Response> {
         mindService.deleteBatch(request.ids)
 

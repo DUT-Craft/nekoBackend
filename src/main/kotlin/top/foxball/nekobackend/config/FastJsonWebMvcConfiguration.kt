@@ -34,7 +34,7 @@ class FastJsonWebMvcConfiguration : WebMvcConfigurer {
         converter.fastJsonConfig = config
         converter.supportedMediaTypes = listOf(
             MediaType.APPLICATION_JSON,
-            MediaType("application", "vnd.spring-boot.actuator.*+json"),
+            MediaType("application", "*+json"),
         )
         return converter
     }

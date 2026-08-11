@@ -6,8 +6,10 @@ import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemComment
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentRepository
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemRepository
+import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.handlder.ParamErrorException
 import top.foxball.nekobackend.handlder.ResourceNotFoundException
+import top.foxball.nekobackend.security.SecurityContexts
 import top.foxball.nekobackend.service.project.ObjectItemCommentResponse
 import top.foxball.nekobackend.service.project.ObjectItemCommentSaveRequest
 import top.foxball.nekobackend.service.project.ObjectItemCommentService
@@ -21,8 +23,12 @@ class ObjectItemCommentServiceImpl(
     @Transactional(readOnly = true)
     override fun findByObjectItem(objectItemId: Int, status: ObjectItemCommentStatus?): List<ObjectItemCommentResponse> {
         val resolvedItemId = requirePositiveItemId(objectItemId)
-        val effectiveStatus = status ?: ObjectItemCommentStatus.APPROVED
-        ensureObjectItemExists(resolvedItemId)
+        val effectiveStatus = if (SecurityContexts.isAdmin()) {
+            status ?: ObjectItemCommentStatus.APPROVED
+        } else {
+            ObjectItemCommentStatus.APPROVED
+        }
+        loadVisibleObjectItem(resolvedItemId)
 
         return objectItemCommentRepository.findByObjectItemIdAndStatus(resolvedItemId, effectiveStatus)
             .asSequence()
@@ -43,7 +49,7 @@ class ObjectItemCommentServiceImpl(
     @Transactional
     override fun create(objectItemId: Int, request: ObjectItemCommentSaveRequest): ObjectItemCommentResponse {
         val resolvedItemId = requirePositiveItemId(objectItemId)
-        ensureObjectItemExists(resolvedItemId)
+        loadVisibleObjectItem(resolvedItemId)
 
         val entity = ObjectItemComment().also {
             it.objectItemId = resolvedItemId
@@ -61,9 +67,11 @@ class ObjectItemCommentServiceImpl(
         return objectItemCommentRepository.save(entity).toResponse()
     }
 
-    private fun ensureObjectItemExists(objectItemId: Int) {
-        if (!objectItemRepository.existsById(objectItemId)) {
-            throw ResourceNotFoundException("项目条目不存在")
+    private fun loadVisibleObjectItem(objectItemId: Int) {
+        val item = objectItemRepository.findById(objectItemId)
+            .orElseThrow { ResourceNotFoundException("Project does not exist") }
+        if (!SecurityContexts.isAdmin() && item.status !in PUBLIC_STATUSES) {
+            throw ResourceNotFoundException("Project does not exist")
         }
     }
 
@@ -104,5 +112,12 @@ class ObjectItemCommentServiceImpl(
 
     private companion object {
         private const val MAX_NICK_NAME_LENGTH = 64
+        private val PUBLIC_STATUSES = setOf(
+            ObjectItemStatus.APPROVED,
+            ObjectItemStatus.PREPARING,
+            ObjectItemStatus.RECRUITING,
+            ObjectItemStatus.IN_PROGRESS,
+            ObjectItemStatus.PAUSED,
+        )
     }
 }

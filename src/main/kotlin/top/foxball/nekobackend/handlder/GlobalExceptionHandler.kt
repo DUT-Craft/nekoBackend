@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.core.annotation.Order
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.authentication.AnonymousAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.MissingServletRequestParameterException
@@ -48,6 +50,13 @@ class GlobalExceptionHandler {
      */
     @ExceptionHandler(AccessDeniedException::class)
     fun onAccessDeniedException(ex: AccessDeniedException): ResponseEntity<Response> {
+        val authentication = SecurityContextHolder.getContext().authentication
+        if (authentication == null || authentication is AnonymousAuthenticationToken || !authentication.isAuthenticated) {
+            return builder.unauthorized()
+                .message("Authentication is required")
+                .build()
+        }
+
         return builder.forbidden()
             .message(ex.message ?: "禁止访问")
             .build()

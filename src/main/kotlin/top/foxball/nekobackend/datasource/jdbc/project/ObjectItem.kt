@@ -69,6 +69,14 @@ class ObjectItem {
     @Column(name = "contact_information", length = 255)
     var contactInformation: String? = null
 
+    /** Project cover image URL. */
+    @Column(name = "cover_image_url", length = 1024)
+    var coverImageUrl: String? = null
+
+    /** Project completion percentage, constrained by the service layer to 0..100. */
+    @Column(name = "progress")
+    var progress: Int? = 0
+
     /** 项目控制密码或管理凭证，应保存加密或散列后的值。 */
     @Column(name = "control_password", length = 255)
     var controlPassword: String? = null

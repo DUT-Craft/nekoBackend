@@ -26,7 +26,7 @@ class FileStorageServiceImpl(
 ) : FileStorageService {
 
     @Transactional
-    override fun upload(userId: Long, file: MultipartFile): FileUploadResponse {
+    override fun upload(userId: Long?, file: MultipartFile): FileUploadResponse {
         if (file.isEmpty) {
             throw ParamErrorException("文件不能为空")
         }

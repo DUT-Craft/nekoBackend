@@ -2,14 +2,18 @@ package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.security.permission.RequireRole
 import top.foxball.nekobackend.service.project.AdminBatchStatusRequest
+import top.foxball.nekobackend.service.project.JoinApplicationManagementService
 import top.foxball.nekobackend.service.project.ObjectItemQueryRequest
 import top.foxball.nekobackend.service.project.ObjectItemResponse
 import top.foxball.nekobackend.service.project.ObjectItemService
@@ -29,6 +33,7 @@ import top.foxball.nekobackend.shared.ResponseBuilder
 @RequireRole("ADMIN")
 class AdminObjectItemController(
     private val objectItemService: ObjectItemService,
+    private val joinApplicationManagementService: JoinApplicationManagementService,
     private val builder: ResponseBuilder,
 ) {
 
@@ -101,6 +106,41 @@ class AdminObjectItemController(
         )
         return builder.ok().data(rs).build()
     }
+
+    @GetMapping("/{id}/join-applications")
+    fun listJoinApplications(
+        @PathVariable id: Int,
+        @RequestParam(required = false) status: JoinApplicationStatus?,
+    ): ResponseEntity<Response> {
+        return builder.ok()
+            .data(joinApplicationManagementService.listByAdmin(id, status))
+            .build()
+    }
+
+    @PostMapping("/{id}/join-applications/{applicationId}/accept")
+    fun acceptJoinApplication(
+        @PathVariable id: Int,
+        @PathVariable applicationId: Int,
+    ): ResponseEntity<Response> {
+        return builder.ok()
+            .data(joinApplicationManagementService.acceptByAdmin(id, applicationId))
+            .build()
+    }
+
+    @PostMapping("/{id}/join-applications/{applicationId}/reject")
+    fun rejectJoinApplication(
+        @PathVariable id: Int,
+        @PathVariable applicationId: Int,
+        @RequestBody request: AdminJoinApplicationRejectRequest,
+    ): ResponseEntity<Response> {
+        return builder.ok()
+            .data(joinApplicationManagementService.rejectByAdmin(id, applicationId, request.rejectReason))
+            .build()
+    }
+
+    data class AdminJoinApplicationRejectRequest(
+        val rejectReason: String? = null,
+    )
 
     private companion object {
         const val DEFAULT_PAGE = 0

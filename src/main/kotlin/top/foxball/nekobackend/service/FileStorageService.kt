@@ -41,7 +41,7 @@ interface FileStorageService {
      *
      * 会清理文件名、校验 Content-Type，并确保文件写入到配置的存储根目录内。
      */
-    fun upload(userId: Long, file: MultipartFile): FileUploadResponse
+    fun upload(userId: Long?, file: MultipartFile): FileUploadResponse
 
     /**
      * 根据下载路径中的日期和文件名加载已存储文件。

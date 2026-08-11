@@ -2,6 +2,7 @@ package top.foxball.nekobackend.config
 
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplication
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationRepository
@@ -28,6 +29,7 @@ import java.time.LocalDateTime
  * 仅在尚不存在带 [MOCK_PREFIX] 标记的模拟记录时写入，确保重复启动不会产生重复数据。
  */
 @Component
+@ConditionalOnProperty(prefix = "neko.demo-data", name = ["enabled"], havingValue = "true")
 class MockProjectDataInitializer(
     private val mindRepository: MindRepository,
     private val objectItemRepository: ObjectItemRepository,

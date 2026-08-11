@@ -9,4 +9,10 @@ interface JoinApplicationRepository : JpaRepository<JoinApplication, Int> {
     fun findByObjectItemId(objectItemId: Int): List<JoinApplication>
 
     fun findByObjectItemIdAndStatus(objectItemId: Int, status: JoinApplicationStatus): List<JoinApplication>
+
+    fun countByObjectItemIdAndSkillIgnoreCaseAndStatus(
+        objectItemId: Int,
+        skill: String,
+        status: JoinApplicationStatus,
+    ): Long
 }

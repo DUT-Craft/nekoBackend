@@ -5,7 +5,6 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
@@ -43,16 +42,16 @@ class JwtAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        val userAgent = request.getHeader(HttpHeaders.USER_AGENT)
-        if (requiresUserAgent(request) && userAgent.isNullOrBlank()) {
-            writeError(response, HttpStatus.BAD_REQUEST.value(), "User-Agent 不能为空")
-            return
-        }
-
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
 
         if (authorization.isNullOrBlank() || !authorization.startsWith("Bearer ")) {
             filterChain.doFilter(request, response)
+            return
+        }
+
+        val userAgent = request.getHeader(HttpHeaders.USER_AGENT)
+        if (userAgent.isNullOrBlank()) {
+            writeError(response, HttpStatus.BAD_REQUEST.value(), "User-Agent 不能为空")
             return
         }
 
@@ -90,14 +89,6 @@ class JwtAuthenticationFilter(
             val tokenInvalid = TokenInvalidException()
             writeError(response, tokenInvalid.code, tokenInvalid.message)
         }
-    }
-
-    /** 业务接口必须携带 User-Agent；健康检查和预检请求不强制。 */
-    private fun requiresUserAgent(request: HttpServletRequest): Boolean {
-        if (HttpMethod.OPTIONS.matches(request.method)) return false
-
-        val path = request.servletPath
-        return path != "/actuator/info" && !path.startsWith("/actuator/health")
     }
 
     /** 统一输出 JSON 格式的认证错误。 */

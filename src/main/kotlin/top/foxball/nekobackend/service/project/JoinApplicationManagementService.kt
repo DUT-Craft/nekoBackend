@@ -34,6 +34,12 @@ interface JoinApplicationManagementService {
         request: ObjectItemManageVerifyRequest,
     ): List<JoinApplicationResponse>
 
+    /** 总管理员已通过 JWT 鉴权后查询指定项目的加入申请。 */
+    fun listByAdmin(
+        objectItemId: Int,
+        status: JoinApplicationStatus?,
+    ): List<JoinApplicationResponse>
+
     /** 校验项目控制密码后通过指定的加入申请（置为 ACCEPTED）。 */
     fun accept(
         objectItemId: Int,
@@ -41,10 +47,23 @@ interface JoinApplicationManagementService {
         request: ObjectItemManageVerifyRequest,
     ): JoinApplicationResponse
 
+    /** 总管理员已通过 JWT 鉴权后同意指定加入申请。 */
+    fun acceptByAdmin(
+        objectItemId: Int,
+        applicationId: Int,
+    ): JoinApplicationResponse
+
     /** 校验项目控制密码后拒绝指定的加入申请（置为 REJECTED），可附带拒绝理由反馈给申请人。 */
     fun reject(
         objectItemId: Int,
         applicationId: Int,
         request: JoinApplicationRejectRequest,
+    ): JoinApplicationResponse
+
+    /** 总管理员已通过 JWT 鉴权后拒绝指定加入申请。 */
+    fun rejectByAdmin(
+        objectItemId: Int,
+        applicationId: Int,
+        rejectReason: String?,
     ): JoinApplicationResponse
 }

@@ -8,6 +8,10 @@ security:
     access-token-ttl-seconds: ${JWT_ACCESS_TOKEN_TTL_SECONDS:7200}
 
 neko:
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*],http://127.0.0.1:[*],https://project.doh.ink}
+  demo-data:
+    enabled: ${NEKO_DEMO_DATA_ENABLED:false}
   ratelimit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     capacity: ${RATE_LIMIT_CAPACITY:20}
@@ -35,6 +39,9 @@ neko:
     base-url: ${FILE_BASE_URL:http://localhost:8080}
 
 management:
+  health:
+    mail:
+      enabled: ${MANAGEMENT_HEALTH_MAIL_ENABLED:false}
   endpoint:
     health:
       show-components: always

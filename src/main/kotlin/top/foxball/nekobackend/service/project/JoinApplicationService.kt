@@ -28,6 +28,7 @@ data class JoinApplicationResponse(
     val rejectReason: String? = null,
     val createTime: LocalDateTime?,
     val updateTime: LocalDateTime?,
+    val trackingToken: String? = null,
 )
 
 /** 项目加入申请服务，负责按项目条目发起加入申请。 */
@@ -35,4 +36,7 @@ data class JoinApplicationResponse(
 interface JoinApplicationService {
     /** 发起加入申请，固定进入待处理状态，等待项目发起者或管理员处理。 */
     fun create(objectItemId: Int, request: JoinApplicationSaveRequest): JoinApplicationResponse
+
+    /** Verify an anonymous submission tracking token and return the current application status. */
+    fun findTracked(objectItemId: Int, applicationId: Int, trackingToken: String): JoinApplicationResponse
 }

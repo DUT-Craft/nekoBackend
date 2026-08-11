@@ -1,11 +1,14 @@
 package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
+import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
+import org.springframework.web.multipart.MultipartFile
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemUpdateStatus
 import top.foxball.nekobackend.service.project.*
+import top.foxball.nekobackend.service.FileStorageService
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 
@@ -28,6 +31,7 @@ class AdminObjectController(
     private val joinApplicationManagementService: JoinApplicationManagementService,
     private val objectItemUpdateManagementService: ObjectItemUpdateManagementService,
     private val objectItemCommentManagementService: ObjectItemCommentManagementService,
+    private val fileStorageService: FileStorageService,
     private val builder: ResponseBuilder,
 ) {
 
@@ -71,17 +75,30 @@ class AdminObjectController(
         return builder.ok().data(item).build()
     }
 
+    @PostMapping("/{id}/images", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun uploadImage(
+        @PathVariable id: Int,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
+        @RequestParam("file") file: MultipartFile,
+    ): ResponseEntity<Response> {
+        ProjectImagePolicy.validate(file)
+        objectItemManagementService.verify(id, projectPassword(controlPasswordHeader, controlPassword))
+        return builder.ok().data(fileStorageService.upload(null, file)).build()
+    }
+
     /** 传入项目 ID 与控制密码，校验通过后返回该项目的加入申请列表（含 PENDING）。 */
     @GetMapping("/{id}/join-applications")
     fun listJoinApplications(
         @PathVariable id: Int,
         @RequestParam(required = false) status: JoinApplicationStatus?,
-        @RequestParam controlPassword: String,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
     ): ResponseEntity<Response> {
         val applications = joinApplicationManagementService.list(
             id,
             status,
-            ObjectItemManageVerifyRequest(controlPassword),
+            projectPassword(controlPasswordHeader, controlPassword),
         )
         return builder.ok().data(applications).build()
     }
@@ -113,12 +130,13 @@ class AdminObjectController(
     fun listUpdates(
         @PathVariable id: Int,
         @RequestParam(required = false) status: ObjectItemUpdateStatus?,
-        @RequestParam controlPassword: String,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
     ): ResponseEntity<Response> {
         val updates = objectItemUpdateManagementService.list(
             id,
             status,
-            ObjectItemManageVerifyRequest(controlPassword),
+            projectPassword(controlPasswordHeader, controlPassword),
         )
         return builder.ok().data(updates).build()
     }
@@ -149,12 +167,13 @@ class AdminObjectController(
     fun deleteUpdate(
         @PathVariable id: Int,
         @PathVariable updateId: Int,
-        @RequestParam controlPassword: String,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
     ): ResponseEntity<Response> {
         objectItemUpdateManagementService.delete(
             id,
             updateId,
-            ObjectItemManageVerifyRequest(controlPassword),
+            projectPassword(controlPasswordHeader, controlPassword),
         )
         return builder.ok().build()
     }
@@ -164,12 +183,13 @@ class AdminObjectController(
     fun listComments(
         @PathVariable id: Int,
         @RequestParam(required = false) status: ObjectItemCommentStatus?,
-        @RequestParam controlPassword: String,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
     ): ResponseEntity<Response> {
         val comments = objectItemCommentManagementService.list(
             id,
             status,
-            ObjectItemManageVerifyRequest(controlPassword),
+            projectPassword(controlPasswordHeader, controlPassword),
         )
         return builder.ok().data(comments).build()
     }
@@ -190,13 +210,24 @@ class AdminObjectController(
     fun deleteComment(
         @PathVariable id: Int,
         @PathVariable commentId: Int,
-        @RequestParam controlPassword: String,
+        @RequestHeader(name = PROJECT_CONTROL_PASSWORD_HEADER, required = false) controlPasswordHeader: String?,
+        @RequestParam(required = false) controlPassword: String?,
     ): ResponseEntity<Response> {
         objectItemCommentManagementService.delete(
             id,
             commentId,
-            ObjectItemManageVerifyRequest(controlPassword),
+            projectPassword(controlPasswordHeader, controlPassword),
         )
         return builder.ok().build()
+    }
+
+    private fun projectPassword(headerValue: String?, queryValue: String?): ObjectItemManageVerifyRequest {
+        val controlPassword = headerValue?.trim()?.takeIf { it.isNotBlank() }
+            ?: queryValue?.trim().orEmpty()
+        return ObjectItemManageVerifyRequest(controlPassword)
+    }
+
+    private companion object {
+        const val PROJECT_CONTROL_PASSWORD_HEADER = "X-Project-Control-Password"
     }
 }

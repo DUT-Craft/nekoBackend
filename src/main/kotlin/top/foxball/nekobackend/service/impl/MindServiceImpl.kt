@@ -16,15 +16,26 @@ import top.foxball.nekobackend.service.project.MindService
 import top.foxball.nekobackend.service.project.MindSortProperty
 import top.foxball.nekobackend.service.project.MindUpdateRequest
 import top.foxball.nekobackend.service.project.SortDirection
+import top.foxball.nekobackend.service.project.SubmissionTrackingTokenService
 
 @Service
 class MindServiceImpl(
     private val mindRepository: MindRepository,
+    private val submissionTrackingTokenService: SubmissionTrackingTokenService,
 ) : MindService {
 
     @Transactional
     override fun save(request: MindSaveRequest): MindResponse {
-        return mindRepository.save(request.toEntity()).toResponse()
+        val saved = mindRepository.save(request.toEntity())
+        val id = requireNotNull(saved.id) { "Saved mind id is missing." }
+        return saved.toResponse(submissionTrackingTokenService.createIdeaToken(id))
+    }
+
+    @Transactional(readOnly = true)
+    override fun findTracked(id: Int, trackingToken: String): MindResponse {
+        val normalizedId = requirePositiveId(id)
+        submissionTrackingTokenService.verifyIdeaToken(normalizedId, trackingToken)
+        return findMind(normalizedId).toResponse()
     }
 
     @Transactional
@@ -335,7 +346,7 @@ class MindServiceImpl(
         return normalized
     }
 
-    private fun Mind.toResponse(): MindResponse {
+    private fun Mind.toResponse(trackingToken: String? = null): MindResponse {
         return MindResponse(
             id = id,
             title = title,
@@ -345,6 +356,7 @@ class MindServiceImpl(
             mcId = mcId,
             createTime = createTime,
             updateTime = updateTime,
+            trackingToken = trackingToken,
         )
     }
 
