@@ -42,6 +42,14 @@ class JwtAuthenticationFilter(
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
+        // /api/auth/refresh 接口允许携带过期 Token 来刷新新 Token，在此放行由 Controller 自行处理。
+        // 精确匹配 servletPath（已去掉 context path 与查询串），避免 endsWith 被构造后缀路径绕过。
+        val refreshPath = request.servletPath ?: request.requestURI
+        if (refreshPath == "/api/auth/refresh" || refreshPath == "/auth/refresh") {
+            filterChain.doFilter(request, response)
+            return
+        }
+
         val authorization = request.getHeader(HttpHeaders.AUTHORIZATION)
 
         if (authorization.isNullOrBlank() || !authorization.startsWith("Bearer ")) {

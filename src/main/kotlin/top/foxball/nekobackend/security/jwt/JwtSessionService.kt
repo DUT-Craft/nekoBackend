@@ -24,7 +24,9 @@ class JwtSessionService(
     ) {
         val tokenKey = tokenKey(token)
         val userTokensKey = userTokensKey(userId)
-        val ttl = Duration.ofSeconds(jwtProperties.accessTokenTtlSeconds)
+        // 条目存活 = token 有效期 + 刷新窗口：正常请求仍会被 JWT exp 拒绝，
+        // 但 /auth/refresh 在窗口内仍可校验白名单（登出/改密吊销随时生效）。
+        val ttl = Duration.ofSeconds(jwtProperties.accessTokenTtlSeconds + jwtProperties.refreshWindowSeconds)
 
         val session = mapOf(
             "userId" to userId,
@@ -61,6 +63,27 @@ class JwtSessionService(
         if (storedUserAgent != normalizeUserAgent(userAgent)) {
             throw TokenInvalidException("Token 与 User-Agent 不匹配")
         }
+    }
+
+    /** 单个 Token 登出撤销。 */
+    fun revoke(token: String, userId: Long) {
+        val tokenKey = tokenKey(token)
+        val userTokensKey = userTokensKey(userId)
+        stringRedisTemplate.delete(tokenKey)
+        stringRedisTemplate.opsForZSet().remove(userTokensKey, token)
+    }
+
+    /**
+     * 原子消费旧 Token：仅当会话条目仍存在时删除并返回 true。
+     * Redis DEL 是原子操作，并发携带同一 Token 刷新时只有一方能拿到 true，
+     * 保证每个 Token 至多成功轮换一次（重用即失效）。
+     */
+    fun consume(token: String, userId: Long): Boolean {
+        val removed = stringRedisTemplate.delete(tokenKey(token)) == true
+        if (removed) {
+            stringRedisTemplate.opsForZSet().remove(userTokensKey(userId), token)
+        }
+        return removed
     }
 
     /** 修改密码后撤销该用户当前保存的全部 token。 */

@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.service.impl
 
 import org.slf4j.LoggerFactory
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.mail.MailException
 import org.springframework.mail.SimpleMailMessage
 import org.springframework.mail.javamail.JavaMailSender
@@ -17,11 +18,14 @@ import top.foxball.nekobackend.service.SendEmailVerificationCodeResponse
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Duration
+import java.util.regex.Pattern
 
 @Service
 class EmailVerificationServiceImpl(
     private val mailSender: JavaMailSender,
     private val emailCodeRepository: EmailCodeRepository,
+    private val stringRedisTemplate: StringRedisTemplate,
     private val properties: EmailVerificationProperties,
 ) : EmailVerificationService {
 
@@ -37,6 +41,26 @@ class EmailVerificationServiceImpl(
         val normalizedUsername = normalizeUsername(username)
         val normalizedEmail = normalizeEmail(email)
         val normalizedUserAgent = normalizeUserAgent(userAgent)
+
+        // 安全加固：按邮箱限制发送频率（同一邮箱 60 秒内只能发送 1 次）
+        val throttleKey = "auth:email_code:throttle:${sha256(normalizedEmail)}"
+        val canSend = stringRedisTemplate.opsForValue().setIfAbsent(throttleKey, "1", Duration.ofSeconds(60))
+        if (canSend == false) {
+            throw ParamErrorException("验证码发送过于频繁，请 60 秒后再试")
+        }
+
+        // 安全加固：同一邮箱每小时最多发送 MAX_EMAILS_PER_HOUR 封验证码，防邮件轰炸。
+        val hourlyKey = "auth:email_code:hourly:${sha256(normalizedEmail)}"
+        val sentThisHour = stringRedisTemplate.opsForValue().increment(hourlyKey) ?: 1L
+        if (sentThisHour == 1L) {
+            stringRedisTemplate.expire(hourlyKey, Duration.ofHours(1))
+        }
+        if (sentThisHour > MAX_EMAILS_PER_HOUR) {
+            // 配额超限不算一次真实发送：回滚 60 秒节流键，避免占着节流额度却发不出邮件。
+            stringRedisTemplate.delete(throttleKey)
+            throw ParamErrorException("该邮箱本小时验证码发送次数已达上限，请 1 小时后再试")
+        }
+
         val ttlSeconds = properties.ttlSeconds.takeIf { it > 0 } ?: DEFAULT_TTL_SECONDS
         val code = generateCode()
         val key = redisKey(purpose, normalizedUsername, normalizedEmail)
@@ -54,6 +78,9 @@ class EmailVerificationServiceImpl(
             mailSender.send(buildMessage(normalizedEmail, code, purpose, ttlSeconds))
         } catch (ex: MailException) {
             emailCodeRepository.deleteById(key)
+            stringRedisTemplate.delete(throttleKey)
+            // 发送失败回滚小时配额，避免白白占用额度。
+            stringRedisTemplate.opsForValue().decrement(hourlyKey)
             log.warn(
                 "Failed to send email verification code. purpose={}, username={}, email={}",
                 purpose.redisValue,
@@ -95,8 +122,21 @@ class EmailVerificationServiceImpl(
             record.code != normalizedCode ||
             record.userAgent != normalizedUserAgent
         ) {
+            // 防暴力猜码：同一验证码校验失败次数达上限后直接作废该验证码。
+            val failKey = "auth:email_code:fail:$key"
+            val failures = stringRedisTemplate.opsForValue().increment(failKey) ?: 1L
+            if (failures == 1L) {
+                stringRedisTemplate.expire(failKey, Duration.ofSeconds(record.ttlSeconds.coerceAtLeast(60L)))
+            }
+            if (failures >= MAX_VERIFY_ATTEMPTS) {
+                emailCodeRepository.deleteById(key)
+                stringRedisTemplate.delete(failKey)
+            }
             throw VerificationCodeInvalidException()
         }
+
+        // 校验成功即清除失败计数（无论是否消费验证码）。
+        stringRedisTemplate.delete("auth:email_code:fail:$key")
 
         if (consumeOnSuccess) {
             emailCodeRepository.deleteById(key)
@@ -149,8 +189,12 @@ class EmailVerificationServiceImpl(
     }
 
     private fun normalizeEmail(email: String): String {
-        return email.trim().takeIf { it.isNotBlank() }
+        val trimmed = email.trim().takeIf { it.isNotBlank() }
             ?: throw ParamErrorException("邮箱不能为空")
+        if (!EMAIL_PATTERN.matcher(trimmed).matches()) {
+            throw ParamErrorException("邮箱格式不正确")
+        }
+        return trimmed
     }
 
     private fun normalizeUserAgent(userAgent: String?): String {
@@ -185,5 +229,12 @@ class EmailVerificationServiceImpl(
         private const val DEFAULT_TTL_SECONDS = 600L
         private const val MIN_CODE_LENGTH = 4
         private const val MAX_CODE_LENGTH = 10
+        private val EMAIL_PATTERN = Pattern.compile("^[a-zA-Z0-9_+&*-]+(?:\\.[a-zA-Z0-9_+&*-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,7}$")
+
+        /** 同一邮箱每小时的验证码发送上限（防邮件轰炸）。 */
+        private const val MAX_EMAILS_PER_HOUR = 5L
+
+        /** 同一验证码允许的校验失败次数，超过即作废（防暴力猜码）。 */
+        private const val MAX_VERIFY_ATTEMPTS = 5L
     }
 }

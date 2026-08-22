@@ -95,6 +95,61 @@ class AuthController(
     }
 
     /**
+     * 登出接口，吊销当前 Token。
+     */
+    @PostMapping("/logout")
+    fun logout(
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
+    ): ResponseEntity<Response> {
+        if (!authorization.isNullOrBlank()) {
+            authService.logout(authorization, userAgent.orEmpty())
+        }
+        return builder.ok().data(mapOf("loggedOut" to true)).build()
+    }
+
+    /**
+     * 刷新访问令牌接口。
+     */
+    @PostMapping("/refresh")
+    fun refresh(
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = true) userAgent: String,
+        @RequestBody(required = false) body: Map<String, Any>?,
+    ): ResponseEntity<Response> {
+        val tokenFromHeader = authorization?.removePrefix("Bearer ")?.trim()
+        val tokenFromBody = (body?.get("accessToken") ?: body?.get("token"))?.toString()?.trim()
+        val rawToken = tokenFromHeader?.takeIf { it.isNotBlank() } ?: tokenFromBody.orEmpty()
+
+        val refreshed = authService.refresh(rawToken, userAgent)
+        return builder.ok().data(refreshed).build()
+    }
+
+    /**
+     * 忘记密码：发送重置密码邮箱验证码（前端契约适配）。
+     */
+    @PostMapping("/verification-code")
+    fun sendVerificationCode(
+        @RequestBody request: SendResetPasswordEmailCodeRequest,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = true) userAgent: String,
+    ): ResponseEntity<Response> {
+        val result = authService.sendResetPasswordEmailCode(request, userAgent)
+        return builder.ok().data(mapOf("sent" to result.sent, "expiresInSeconds" to result.expiresInSeconds)).build()
+    }
+
+    /**
+     * 忘记密码：重置密码（前端契约适配）。
+     */
+    @PostMapping("/reset-password")
+    fun resetPassword(
+        @RequestBody request: ResetPasswordRequest,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = true) userAgent: String,
+    ): ResponseEntity<Response> {
+        val result = authService.resetPassword(request, userAgent)
+        return builder.ok().data(result).build()
+    }
+
+    /**
      * 发送注册邮箱验证码，用于后续注册校验。
      */
     @PostMapping("/email-code/register")

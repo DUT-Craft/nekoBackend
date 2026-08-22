@@ -137,6 +137,32 @@ data class SendRegisterEmailCodeRequest(
 )
 
 /**
+ * 忘记密码发送验证码请求（前端契约适配）。
+ */
+data class SendResetPasswordEmailCodeRequest(
+    val email: String = "",
+    val scene: String = "RESET_PASSWORD",
+)
+
+/**
+ * 忘记密码重置密码请求（前端契约适配）。
+ */
+data class ResetPasswordRequest(
+    val email: String = "",
+    val emailCode: String = "",
+    val newPassword: String = "",
+)
+
+/**
+ * Token 刷新响应。
+ */
+data class RefreshTokenResponse(
+    val accessToken: String,
+    val tokenType: String = "Bearer",
+    val expiresIn: Long,
+)
+
+/**
  * 认证与账号安全服务，封装注册、登录、改密和当前用户资料查询流程。
  */
 @Service
@@ -150,6 +176,38 @@ interface AuthService {
         request: SendRegisterEmailCodeRequest,
         userAgent: String,
     ): SendEmailVerificationCodeResponse
+
+    /**
+     * 发送重置密码邮箱验证码。
+     */
+    fun sendResetPasswordEmailCode(
+        request: SendResetPasswordEmailCodeRequest,
+        userAgent: String,
+    ): SendEmailVerificationCodeResponse
+
+    /**
+     * 根据邮箱验证码重置密码并撤销已有登录态。
+     */
+    fun resetPassword(
+        request: ResetPasswordRequest,
+        userAgent: String,
+    ): ChangePasswordResponse
+
+    /**
+     * 刷新 Access Token。
+     */
+    fun refresh(
+        rawToken: String,
+        userAgent: String,
+    ): RefreshTokenResponse
+
+    /**
+     * 登出当前 Token。
+     */
+    fun logout(
+        rawToken: String,
+        userAgent: String,
+    )
 
     /**
      * 完成用户注册。

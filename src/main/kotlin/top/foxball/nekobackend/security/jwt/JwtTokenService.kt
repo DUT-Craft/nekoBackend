@@ -56,6 +56,15 @@ class JwtTokenService(
 
     /** 解析并校验 JWT 的签名、签发方和过期时间。 */
     fun parseAndValidate(rawToken: String): JwtClaims {
+        return parseClaims(rawToken, checkExpiration = true)
+    }
+
+    /** 仅校验签名与格式，不检查过期时间（用于 Token 刷新逻辑）。 */
+    fun parseWithoutExpiration(rawToken: String): JwtClaims {
+        return parseClaims(rawToken, checkExpiration = false)
+    }
+
+    private fun parseClaims(rawToken: String, checkExpiration: Boolean): JwtClaims {
         val token = rawToken.trim()
         val parts = token.split(".")
         if (parts.size != 3) {
@@ -90,7 +99,7 @@ class JwtTokenService(
         }
 
         val expiresAtEpochSecond = payload.getLong("exp") ?: throw TokenInvalidException()
-        if (Instant.now().epochSecond >= expiresAtEpochSecond) {
+        if (checkExpiration && Instant.now().epochSecond >= expiresAtEpochSecond) {
             throw TokenExpiredException()
         }
 
