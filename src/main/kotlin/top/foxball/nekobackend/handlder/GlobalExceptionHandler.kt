@@ -116,8 +116,14 @@ class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException::class)
     fun onIllegalArgumentException(ex: IllegalArgumentException?): ResponseEntity<Response> {
         log.warn("Illegal argument access happened: ", ex)
+        val rawMsg = ex?.message
+        val safeMsg = if (rawMsg.isNullOrBlank() || rawMsg.contains("Exception") || rawMsg.contains("org.") || rawMsg.contains("java.") || rawMsg.contains("SQL")) {
+            "参数非法或格式错误"
+        } else {
+            rawMsg
+        }
         return builder.badRequest()
-            .message(ex?.message ?: "Invalid argument.")
+            .message(safeMsg)
             .build()
     }
 

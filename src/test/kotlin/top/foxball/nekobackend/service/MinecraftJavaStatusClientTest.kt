@@ -21,6 +21,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -46,7 +47,12 @@ class MinecraftJavaStatusClientTest {
     fun `query reads status response players and latency from explicit address`() {
         val handshakeHost = AtomicReference<String>()
         val future = serveOnce(handshakeHost)
-        val client = MinecraftJavaStatusClient(Duration.ofSeconds(2))
+        val client = MinecraftJavaStatusClient(
+            timeout = Duration.ofSeconds(2),
+            protocolVersion = 760,
+            srvResolver = SrvResolver { null },
+            allowPrivateAddresses = true,
+        )
 
         val result = client.query("127.0.0.1:${server.localPort}")
 
@@ -67,6 +73,29 @@ class MinecraftJavaStatusClientTest {
     }
 
     @Test
+    fun `query rejects local address by default without echoing resolved ip`() {
+        val client = MinecraftJavaStatusClient(Duration.ofSeconds(2))
+
+        val error = assertFailsWith<java.io.IOException> {
+            client.query("127.0.0.1:${server.localPort}")
+        }
+
+        assertEquals("禁止连接内网或本地保留地址", error.message)
+        assertFalse(error.message.orEmpty().contains("127.0.0.1"))
+    }
+
+    @Test
+    fun `query rejects ipv6 unique local address`() {
+        val client = MinecraftJavaStatusClient(Duration.ofSeconds(2))
+
+        val error = assertFailsWith<java.io.IOException> {
+            client.query("[fd00::1]:25565")
+        }
+
+        assertEquals("禁止连接内网或本地保留地址", error.message)
+    }
+
+    @Test
     fun `query with srv connects resolved target and keeps original host in handshake`() {
         val handshakeHost = AtomicReference<String>()
         val future = serveOnce(handshakeHost)
@@ -74,7 +103,12 @@ class MinecraftJavaStatusClientTest {
             assertEquals("play.example.com", domain)
             SrvRecord(priority = 0, weight = 5, port = server.localPort, target = "127.0.0.1")
         }
-        val client = MinecraftJavaStatusClient(Duration.ofSeconds(2), 760, resolver)
+        val client = MinecraftJavaStatusClient(
+            timeout = Duration.ofSeconds(2),
+            protocolVersion = 760,
+            srvResolver = resolver,
+            allowPrivateAddresses = true,
+        )
 
         val result = client.queryWithSrv("play.example.com")
 

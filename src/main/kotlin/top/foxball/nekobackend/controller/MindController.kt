@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
+import org.springframework.http.CacheControl
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -20,9 +21,11 @@ import top.foxball.nekobackend.service.project.MindSaveRequest
 import top.foxball.nekobackend.service.project.MindService
 import top.foxball.nekobackend.service.project.MindUpdateRequest
 import top.foxball.nekobackend.security.permission.RequireRole
+import top.foxball.nekobackend.security.SecurityContexts
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 import java.time.LocalDateTime
+import java.time.Duration
 
 /** 想法接口，提供保存、删除、更新和查询能力，均支持单个与批量操作。 */
 @RestController
@@ -36,7 +39,7 @@ class MindController(
     @GetMapping("/count/approved")
     fun countApproved(): ResponseEntity<Response> {
         val count = mindService.countApproved()
-        return builder.ok().data(count).build()
+        return cachePublicResponse(builder.ok().data(count).build())
     }
 
     /** 保存单个想法。 */
@@ -172,7 +175,7 @@ class MindController(
             )
         }
 
-        return builder.ok().data(rs).build()
+        return cachePublicResponse(builder.ok().data(rs).build())
     }
 
     /** 按多个状态批量查询对应的想法。 */
@@ -204,7 +207,7 @@ class MindController(
             )
         }
 
-        return builder.ok().data(rs).build()
+        return cachePublicResponse(builder.ok().data(rs).build())
     }
 
     /** 查询想法列表，支持分页与排序；未传 page/size 时返回全量。 */
@@ -283,7 +286,7 @@ class MindController(
             }
         }
 
-        return builder.ok().data(rs).build()
+        return cachePublicResponse(builder.ok().data(rs).build())
     }
 
     /** 使用请求体查询想法，适合批量 ID、多状态和复杂条件查询。 */
@@ -426,5 +429,16 @@ class MindController(
     private companion object {
         const val DEFAULT_PAGE_SIZE = 20
         const val DEFAULT_SORT = "createTime,desc"
+        // 同一 URL 的响应内容随角色变化（匿名只见公开状态，管理员见全部），
+        // 用 private 只允许浏览器缓存，禁止共享缓存/CDN 存储角色变体导致未审核内容泄露。
+        val PUBLIC_CACHE_CONTROL: CacheControl = CacheControl.maxAge(Duration.ofSeconds(30)).cachePrivate()
+    }
+
+    private fun cachePublicResponse(response: ResponseEntity<Response>): ResponseEntity<Response> {
+        if (SecurityContexts.isAdmin()) return response
+        return ResponseEntity.status(response.statusCode)
+            .headers(response.headers)
+            .cacheControl(PUBLIC_CACHE_CONTROL)
+            .body(response.body)
     }
 }

@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.datasource.jdbc.project
 
 import jakarta.persistence.*
+import org.hibernate.annotations.BatchSize
 
 /** 项目条目实体，保存项目展示、招募、联系方式和管理凭证等信息。 */
 @Entity
@@ -46,6 +47,7 @@ class ObjectItem {
 
     /** 项目需要招募的成员需求列表。 */
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 50)
     @CollectionTable(
         name = "object_item_need_members",
         joinColumns = [JoinColumn(name = "object_item_id", referencedColumnName = "id")],
@@ -54,6 +56,7 @@ class ObjectItem {
 
     /** 项目标签列表，用于检索和前端筛选。 */
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = 50)
     @CollectionTable(
         name = "object_item_tag",
         joinColumns = [JoinColumn(name = "object_item_id", referencedColumnName = "id")],

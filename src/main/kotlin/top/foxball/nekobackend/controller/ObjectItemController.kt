@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
+import org.springframework.http.CacheControl
 import org.springframework.web.bind.annotation.*
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemCommentStatus
@@ -8,9 +9,11 @@ import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemUpdateStatus
 import top.foxball.nekobackend.service.project.*
 import top.foxball.nekobackend.security.permission.RequireRole
+import top.foxball.nekobackend.security.SecurityContexts
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 import java.time.LocalDateTime
+import java.time.Duration
 
 /** 项目条目接口，提供保存、批量保存、查询、批量查询、更新和批量更新能力。 */
 @RestController
@@ -27,45 +30,14 @@ class ObjectItemController(
     @GetMapping("/count/in-progress")
     fun countInProgress(): ResponseEntity<Response> {
         val count = objectItemService.countInProgress()
-        return builder.ok().data(count).build()
+        return cachePublicResponse(builder.ok().data(count).build())
     }
 
     /** 保存单个项目条目。 */
     @PostMapping
     fun save(@RequestBody request: ObjectItemSaveRequest): ResponseEntity<Response> {
         val item = objectItemService.save(request)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = Response(
-            id = item.id,
-            title = item.title,
-            type = item.type,
-            introduction = item.introduction,
-            description = item.description,
-            status = item.status,
-            leader = item.leader,
-            needMembers = item.needMembers,
-            tags = item.tags,
-            leaderMcId = item.leaderMcId,
-            contactInformation = item.contactInformation,
-            hasControlPassword = item.hasControlPassword,
-        )
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(item).build()
     }
 
     /** 批量保存项目条目。 */
@@ -73,118 +45,21 @@ class ObjectItemController(
     @RequireRole("ADMIN")
     fun saveBatch(@RequestBody request: ObjectItemBatchSaveRequest): ResponseEntity<Response> {
         val items = objectItemService.saveBatch(request.items)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = items.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                type = it.type,
-                introduction = it.introduction,
-                description = it.description,
-                status = it.status,
-                leader = it.leader,
-                needMembers = it.needMembers,
-                tags = it.tags,
-                leaderMcId = it.leaderMcId,
-                contactInformation = it.contactInformation,
-                hasControlPassword = it.hasControlPassword,
-            )
-        }
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(items).build()
     }
 
     /** 按 ID 查询单个项目条目。 */
     @GetMapping("/{id}")
     fun getById(@PathVariable id: Int): ResponseEntity<Response> {
         val item = objectItemService.findById(id)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = Response(
-            id = item.id,
-            title = item.title,
-            type = item.type,
-            introduction = item.introduction,
-            description = item.description,
-            status = item.status,
-            leader = item.leader,
-            needMembers = item.needMembers,
-            tags = item.tags,
-            leaderMcId = item.leaderMcId,
-            contactInformation = item.contactInformation,
-            hasControlPassword = item.hasControlPassword,
-        )
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(item).build()
     }
 
     /** 按状态查询对应的项目条目。 */
     @GetMapping("/status/{status}")
     fun listByStatus(@PathVariable status: ObjectItemStatus): ResponseEntity<Response> {
         val items = objectItemService.findByStatus(status)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = items.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                type = it.type,
-                introduction = it.introduction,
-                description = it.description,
-                status = it.status,
-                leader = it.leader,
-                needMembers = it.needMembers,
-                tags = it.tags,
-                leaderMcId = it.leaderMcId,
-                contactInformation = it.contactInformation,
-                hasControlPassword = it.hasControlPassword,
-            )
-        }
-
-        return builder.ok().data(rs).build()
+        return cachePublicResponse(builder.ok().data(items).build())
     }
 
     /** 查询项目条目列表，支持通过 ids 参数批量查询；传入 page/size 时返回分页结果。 */
@@ -213,23 +88,8 @@ class ObjectItemController(
             tags = tags,
         )
 
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
         data class PageResponse(
-            val content: List<Response>,
+            val content: List<ObjectItemResponse>,
             val totalElements: Long,
             val totalPages: Int,
             val page: Int,
@@ -239,87 +99,24 @@ class ObjectItemController(
         val rs: Any = if (page != null || size != null) {
             val vo = objectItemService.queryPage(request, page ?: 0, size ?: DEFAULT_PAGE_SIZE, sort ?: DEFAULT_SORT)
             PageResponse(
-                content = vo.content.map {
-                    Response(
-                        id = it.id,
-                        title = it.title,
-                        type = it.type,
-                        introduction = it.introduction,
-                        description = it.description,
-                        status = it.status,
-                        leader = it.leader,
-                        needMembers = it.needMembers,
-                        tags = it.tags,
-                        leaderMcId = it.leaderMcId,
-                        contactInformation = it.contactInformation,
-                        hasControlPassword = it.hasControlPassword,
-                    )
-                },
+                content = vo.content,
                 totalElements = vo.totalElements,
                 totalPages = vo.totalPages,
                 page = vo.page,
                 size = vo.size,
             )
         } else {
-            objectItemService.query(request).map {
-                Response(
-                    id = it.id,
-                    title = it.title,
-                    type = it.type,
-                    introduction = it.introduction,
-                    description = it.description,
-                    status = it.status,
-                    leader = it.leader,
-                    needMembers = it.needMembers,
-                    tags = it.tags,
-                    leaderMcId = it.leaderMcId,
-                    contactInformation = it.contactInformation,
-                    hasControlPassword = it.hasControlPassword,
-                )
-            }
+            objectItemService.query(request)
         }
 
-        return builder.ok().data(rs).build()
+        return cachePublicResponse(builder.ok().data(rs).build())
     }
 
     /** 使用请求体查询项目条目，适合批量 ID 和复杂条件查询。 */
     @PostMapping("/query")
     fun query(@RequestBody request: ObjectItemQueryRequest): ResponseEntity<Response> {
         val items = objectItemService.query(request)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = items.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                type = it.type,
-                introduction = it.introduction,
-                description = it.description,
-                status = it.status,
-                leader = it.leader,
-                needMembers = it.needMembers,
-                tags = it.tags,
-                leaderMcId = it.leaderMcId,
-                contactInformation = it.contactInformation,
-                hasControlPassword = it.hasControlPassword,
-            )
-        }
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(items).build()
     }
 
     /** 更新单个项目条目。 */
@@ -330,38 +127,7 @@ class ObjectItemController(
         @RequestBody request: ObjectItemUpdateRequest,
     ): ResponseEntity<Response> {
         val item = objectItemService.update(id, request)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = Response(
-            id = item.id,
-            title = item.title,
-            type = item.type,
-            introduction = item.introduction,
-            description = item.description,
-            status = item.status,
-            leader = item.leader,
-            needMembers = item.needMembers,
-            tags = item.tags,
-            leaderMcId = item.leaderMcId,
-            contactInformation = item.contactInformation,
-            hasControlPassword = item.hasControlPassword,
-        )
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(item).build()
     }
 
     /** 批量更新项目条目。 */
@@ -369,40 +135,7 @@ class ObjectItemController(
     @RequireRole("ADMIN")
     fun updateBatch(@RequestBody request: ObjectItemBatchUpdateRequest): ResponseEntity<Response> {
         val items = objectItemService.updateBatch(request.items)
-
-        data class Response(
-            val id: Int?,
-            val title: String?,
-            val type: String?,
-            val introduction: String?,
-            val description: String?,
-            val status: ObjectItemStatus?,
-            val leader: String?,
-            val needMembers: List<NeedMemberItemResponse>,
-            val tags: List<String>,
-            val leaderMcId: String?,
-            val contactInformation: String?,
-            val hasControlPassword: Boolean,
-        )
-
-        val rs = items.map {
-            Response(
-                id = it.id,
-                title = it.title,
-                type = it.type,
-                introduction = it.introduction,
-                description = it.description,
-                status = it.status,
-                leader = it.leader,
-                needMembers = it.needMembers,
-                tags = it.tags,
-                leaderMcId = it.leaderMcId,
-                contactInformation = it.contactInformation,
-                hasControlPassword = it.hasControlPassword,
-            )
-        }
-
-        return builder.ok().data(rs).build()
+        return builder.ok().data(items).build()
     }
 
     /** 批量软删除项目条目（置为 DELETED）。 */
@@ -578,5 +311,16 @@ class ObjectItemController(
     private companion object {
         const val DEFAULT_PAGE_SIZE = 20
         const val DEFAULT_SORT = "id,desc"
+        // 同一 URL 的响应内容随角色变化（匿名只见公开状态，管理员见全部），
+        // 用 private 只允许浏览器缓存，禁止共享缓存/CDN 存储角色变体导致未审核内容泄露。
+        val PUBLIC_CACHE_CONTROL: CacheControl = CacheControl.maxAge(Duration.ofSeconds(30)).cachePrivate()
+    }
+
+    private fun cachePublicResponse(response: ResponseEntity<Response>): ResponseEntity<Response> {
+        if (SecurityContexts.isAdmin()) return response
+        return ResponseEntity.status(response.statusCode)
+            .headers(response.headers)
+            .cacheControl(PUBLIC_CACHE_CONTROL)
+            .body(response.body)
     }
 }

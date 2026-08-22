@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import org.springframework.stereotype.Service
 import java.io.*
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.time.Duration
@@ -69,6 +70,8 @@ class MinecraftJavaStatusClient(
     timeout: Duration,
     private val protocolVersion: Int,
     private val srvResolver: SrvResolver,
+    // 仅供进程内测试连接本机假服务器；生产构造器始终使用默认 false。
+    private val allowPrivateAddresses: Boolean = false,
 ) {
     private val connectTimeoutMillis: Int = timeout.toTimeoutMillis()
     private val readTimeoutMillis: Int = connectTimeoutMillis
@@ -118,9 +121,22 @@ class MinecraftJavaStatusClient(
     }
 
     private fun queryResolved(resolvedAddress: ResolvedServerAddress): MinecraftJavaServerStatus {
+        val targetHost = resolvedAddress.connectHost
+        val resolvedIp = try {
+            InetAddress.getByName(targetHost)
+        } catch (ex: Exception) {
+            throw IOException("无法解析服务端域名/地址：$targetHost", ex)
+        }
+
+        if (!allowPrivateAddresses && isPrivateOrLocalAddress(resolvedIp)) {
+            // 不把解析出的内网 IP 回显给客户端，避免被当作内网测绘 oracle；
+            // 具体地址只留在服务端日志侧排查（如需可在此打 debug 日志）。
+            throw IOException("禁止连接内网或本地保留地址")
+        }
+
         Socket().use { socket ->
             socket.connect(
-                InetSocketAddress(resolvedAddress.connectHost, resolvedAddress.port),
+                InetSocketAddress(resolvedIp, resolvedAddress.port),
                 connectTimeoutMillis,
             )
             socket.soTimeout = readTimeoutMillis
@@ -458,6 +474,49 @@ private fun Duration.toTimeoutMillis(): Int {
     require(millis > 0) { "timeout must be at least 1 millisecond" }
     require(millis <= Int.MAX_VALUE) { "timeout is too large" }
     return millis.toInt()
+}
+
+private fun isPrivateOrLocalAddress(address: InetAddress): Boolean {
+    if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress) {
+        return true
+    }
+    val ipBytes = address.address
+    if (ipBytes.size == 4) {
+        val b0 = ipBytes[0].toInt() and 0xFF
+        val b1 = ipBytes[1].toInt() and 0xFF
+        // 10.0.0.0/8
+        if (b0 == 10) return true
+        // 172.16.0.0/12
+        if (b0 == 172 && b1 in 16..31) return true
+        // 192.168.0.0/16
+        if (b0 == 192 && b1 == 168) return true
+        // 127.0.0.0/8
+        if (b0 == 127) return true
+        // 169.254.0.0/16 (Link local / AWS metadata 169.254.169.254)
+        if (b0 == 169 && b1 == 254) return true
+        // 0.0.0.0/8
+        if (b0 == 0) return true
+        // 100.64.0.0/10 (Carrier-grade NAT)
+        if (b0 == 100 && (b1 in 64..127)) return true
+    } else if (ipBytes.size == 16) {
+        val b0 = ipBytes[0].toInt() and 0xFF
+        val b1 = ipBytes[1].toInt() and 0xFF
+        // IPv6 唯一本地地址 fc00::/7（InetAddress.isSiteLocalAddress 只覆盖已废弃的 fec0::/10）
+        if (b0 == 0xFC || b0 == 0xFD) return true
+        // IPv4-mapped IPv6（::ffff:a.b.c.d）按内网 IPv4 处理
+        val isV4Mapped = (0 until 10).all { ipBytes[it].toInt() == 0 } &&
+                ipBytes[10].toInt() == 0xFF && ipBytes[11].toInt() == 0xFF
+        if (isV4Mapped) {
+            val v4b0 = ipBytes[12].toInt() and 0xFF
+            val v4b1 = ipBytes[13].toInt() and 0xFF
+            if (v4b0 == 10 || v4b0 == 127 || v4b0 == 0) return true
+            if (v4b0 == 172 && v4b1 in 16..31) return true
+            if (v4b0 == 192 && v4b1 == 168) return true
+            if (v4b0 == 169 && v4b1 == 254) return true
+            if (v4b0 == 100 && v4b1 in 64..127) return true
+        }
+    }
+    return false
 }
 
 private fun normalizeHost(value: String): String {

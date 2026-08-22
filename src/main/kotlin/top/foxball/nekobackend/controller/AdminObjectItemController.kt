@@ -1,6 +1,7 @@
 package top.foxball.nekobackend.controller
 
 import org.springframework.http.ResponseEntity
+import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -9,15 +10,18 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
 import top.foxball.nekobackend.datasource.jdbc.project.JoinApplicationStatus
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus
 import top.foxball.nekobackend.security.permission.RequireRole
+import top.foxball.nekobackend.service.FileStorageService
 import top.foxball.nekobackend.service.project.AdminBatchStatusRequest
 import top.foxball.nekobackend.service.project.JoinApplicationManagementService
 import top.foxball.nekobackend.service.project.ObjectItemQueryRequest
 import top.foxball.nekobackend.service.project.ObjectItemResponse
 import top.foxball.nekobackend.service.project.ObjectItemService
 import top.foxball.nekobackend.service.project.ObjectItemUpdateRequest
+import top.foxball.nekobackend.service.project.ProjectImagePolicy
 import top.foxball.nekobackend.shared.Response
 import top.foxball.nekobackend.shared.ResponseBuilder
 
@@ -34,8 +38,30 @@ import top.foxball.nekobackend.shared.ResponseBuilder
 class AdminObjectItemController(
     private val objectItemService: ObjectItemService,
     private val joinApplicationManagementService: JoinApplicationManagementService,
+    private val fileStorageService: FileStorageService,
     private val builder: ResponseBuilder,
 ) {
+
+    /**
+     * 管理员根据 ID 获取单个项目全量信息（含非公开状态）。
+     */
+    @GetMapping("/{id}")
+    fun getById(@PathVariable id: Int): ResponseEntity<Response> {
+        val item = objectItemService.findById(id)
+        return builder.ok().data(item).build()
+    }
+
+    /**
+     * 管理员直接上传项目图片，走 JWT 鉴权。
+     */
+    @PostMapping("/{id}/images", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun uploadImage(
+        @PathVariable id: Int,
+        @RequestParam("file") file: MultipartFile,
+    ): ResponseEntity<Response> {
+        ProjectImagePolicy.validate(file)
+        return builder.ok().data(fileStorageService.upload(null, file)).build()
+    }
 
     /**
      * 分页查询全状态项目列表。

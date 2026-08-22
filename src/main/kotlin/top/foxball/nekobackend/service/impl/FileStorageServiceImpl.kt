@@ -13,6 +13,7 @@ import top.foxball.nekobackend.handlder.ResourceNotFoundException
 import top.foxball.nekobackend.service.FileStorageService
 import top.foxball.nekobackend.service.FileUploadResponse
 import top.foxball.nekobackend.service.StoredFileResource
+import top.foxball.nekobackend.service.project.ProjectImagePolicy
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDate
@@ -33,6 +34,18 @@ class FileStorageServiceImpl(
 
         val today = LocalDate.now()
         val originalFilename = cleanFilename(file.originalFilename)
+        val ext = extensionOf(originalFilename)
+
+        // 安全加固：校验扩展名是否为高危脚本或可执行文件
+        if (ext != null && ext in DISALLOWED_EXTENSIONS) {
+            throw ParamErrorException("不允许上传该类型的文件：$ext")
+        }
+
+        // 如果是图片格式，执行魔数与内容解码校验
+        if (ext != null && ext in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")) {
+            ProjectImagePolicy.validate(file)
+        }
+
         val contentType = normalizeContentType(file.contentType)
         val (filename, target) = copyToUniqueTarget(today, originalFilename, file)
 
@@ -247,5 +260,10 @@ class FileStorageServiceImpl(
         private const val MAX_RELATIVE_PATH_LENGTH = 512
         private const val MAX_FILENAME_ALLOCATE_ATTEMPTS = 8
         private val INVALID_FILENAME_CHARS = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
+        private val DISALLOWED_EXTENSIONS = setOf(
+            "html", "htm", "shtml", "xhtml", "svg", "xml", "js", "mjs", "jsx", "ts", "tsx",
+            "jsp", "jspx", "php", "asp", "aspx", "cgi", "sh", "bat", "cmd", "ps1", "exe",
+            "dll", "so", "class", "jar", "war", "ear", "py", "pl", "rb", "vbs"
+        )
     }
 }

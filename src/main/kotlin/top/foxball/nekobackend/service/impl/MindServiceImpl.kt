@@ -2,6 +2,10 @@ package top.foxball.nekobackend.service.impl
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
+import jakarta.persistence.criteria.Predicate
 import top.foxball.nekobackend.datasource.jdbc.project.Mind
 import top.foxball.nekobackend.datasource.jdbc.project.MindRepository
 import top.foxball.nekobackend.datasource.jdbc.project.MindStatus
@@ -17,6 +21,7 @@ import top.foxball.nekobackend.service.project.MindSortProperty
 import top.foxball.nekobackend.service.project.MindUpdateRequest
 import top.foxball.nekobackend.service.project.SortDirection
 import top.foxball.nekobackend.service.project.SubmissionTrackingTokenService
+import java.util.Locale
 
 @Service
 class MindServiceImpl(
@@ -57,8 +62,10 @@ class MindServiceImpl(
 
     @Transactional(readOnly = true)
     override fun query(request: MindQueryRequest): List<MindResponse> {
-        return filterMinds(request)
-            .sortedBy { it.id ?: Int.MAX_VALUE }
+        return mindRepository.findAll(
+            buildSpecification(request),
+            Sort.by(Sort.Direction.ASC, MindSortProperty.ID.alias),
+        )
             .map { it.toResponse() }
             .toList()
     }
@@ -76,31 +83,28 @@ class MindServiceImpl(
         }
         val (property, direction) = parseSort(sort)
 
-        val sorted = filterMinds(request).let { all ->
-            val comparator: Comparator<Mind> = when (property) {
-                MindSortProperty.ID -> compareBy { it.id ?: Int.MAX_VALUE }
-                MindSortProperty.CREATE_TIME -> compareBy { it.createTime }
-                MindSortProperty.UPDATE_TIME -> compareBy { it.updateTime }
-            }
-            if (direction == SortDirection.DESC) all.sortedWith(comparator.reversed()) else all.sortedWith(comparator)
-        }
-
-        val total = sorted.size.toLong()
-        val totalPages = if (total == 0L) 0 else ((total + size - 1) / size).toInt()
-        val fromIndex = minOf(page * size, sorted.size)
-        val toIndex = minOf(fromIndex + size, sorted.size)
-        val pageContent = sorted.subList(fromIndex, toIndex).map { it.toResponse() }
+        val pageResult = mindRepository.findAll(
+            buildSpecification(request),
+            PageRequest.of(
+                page,
+                size,
+                Sort.by(
+                    if (direction == SortDirection.DESC) Sort.Direction.DESC else Sort.Direction.ASC,
+                    property.alias,
+                ),
+            ),
+        )
 
         return MindPageVO(
-            content = pageContent,
-            totalElements = total,
-            totalPages = totalPages,
-            page = page,
+            content = pageResult.content.map { it.toResponse() },
+            totalElements = pageResult.totalElements,
+            totalPages = pageResult.totalPages,
+            page = pageResult.number,
             size = size,
         )
     }
 
-    private fun filterMinds(request: MindQueryRequest): List<Mind> {
+    private fun buildSpecification(request: MindQueryRequest): Specification<Mind> {
         val ids = normalizeIds(request.ids)
         val normalizedTitle = normalizeNullableText(request.title)
         val normalizedNickName = normalizeNullableText(request.nickName)
@@ -117,18 +121,50 @@ class MindServiceImpl(
         }
         val filterByStatus = requestedStatuses.isNotEmpty() || !SecurityContexts.isAdmin()
 
-        val source = if (ids.isNullOrEmpty()) {
-            mindRepository.findAll()
-        } else {
-            mindRepository.findAllById(ids).toList()
-        }
+        return Specification { root, _, criteriaBuilder ->
+            val predicates = mutableListOf<Predicate>()
 
-        return source.asSequence()
-            .filter { normalizedTitle == null || it.title?.contains(normalizedTitle, ignoreCase = true) == true }
-            .filter { normalizedNickName == null || it.nickName?.contains(normalizedNickName, ignoreCase = true) == true }
-            .filter { !filterByStatus || it.status in visibleStatuses }
-            .filter { normalizedMcId == null || it.mcId?.equals(normalizedMcId, ignoreCase = true) == true }
-            .toList()
+            if (!ids.isNullOrEmpty()) {
+                predicates += root.get<Int>("id").`in`(ids)
+            }
+            normalizedTitle?.let {
+                predicates += criteriaBuilder.like(
+                    criteriaBuilder.lower(root.get("title")),
+                    containsPattern(it),
+                    LIKE_ESCAPE_CHAR,
+                )
+            }
+            normalizedNickName?.let {
+                predicates += criteriaBuilder.like(
+                    criteriaBuilder.lower(root.get("nickName")),
+                    containsPattern(it),
+                    LIKE_ESCAPE_CHAR,
+                )
+            }
+            if (filterByStatus) {
+                predicates += root.get<MindStatus>("status").`in`(visibleStatuses)
+            }
+            normalizedMcId?.let {
+                predicates += criteriaBuilder.equal(
+                    criteriaBuilder.lower(root.get("mcId")),
+                    it.lowercase(Locale.ROOT),
+                )
+            }
+
+            criteriaBuilder.and(*predicates.toTypedArray())
+        }
+    }
+
+    /** LIKE 转义符：与 [containsPattern] 配套传给 criteriaBuilder.like 的三参重载。 */
+    private val LIKE_ESCAPE_CHAR = '\\'
+
+    /** 生成"包含原文"的 LIKE 模式：转义 \% \_ \\，避免用户输入被当通配符放大结果集。 */
+    private fun containsPattern(value: String): String {
+        val escaped = value
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        return "%${escaped.lowercase(Locale.ROOT)}%"
     }
 
     private fun parseSort(sort: String): Pair<MindSortProperty, SortDirection> {
@@ -244,7 +280,7 @@ class MindServiceImpl(
             // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
             // 强制进入待审核，避免投稿者绕过审核直接以 APPROVED 上架。
             it.status = MindStatus.PENDING
-            it.content = normalizeNullableText(content)
+            it.content = normalizeNullableText(content, MAX_CONTENT_LENGTH, "想法内容不能超过 $MAX_CONTENT_LENGTH 个字符")
             it.mcId = normalizeNullableText(mcId, MAX_MC_ID_LENGTH, "提交者 Minecraft ID 不能超过 $MAX_MC_ID_LENGTH 个字符")
         }
     }
@@ -257,7 +293,9 @@ class MindServiceImpl(
             nickName = normalizeNullableText(it, MAX_NICK_NAME_LENGTH, "提交者昵称不能超过 $MAX_NICK_NAME_LENGTH 个字符")
         }
         request.status?.let { status = it }
-        request.content?.let { content = normalizeNullableText(it) }
+        request.content?.let {
+            content = normalizeNullableText(it, MAX_CONTENT_LENGTH, "想法内容不能超过 $MAX_CONTENT_LENGTH 个字符")
+        }
         request.mcId?.let {
             mcId = normalizeNullableText(it, MAX_MC_ID_LENGTH, "提交者 Minecraft ID 不能超过 $MAX_MC_ID_LENGTH 个字符")
         }
@@ -366,5 +404,8 @@ class MindServiceImpl(
         private const val MAX_NICK_NAME_LENGTH = 64
         private const val MAX_MC_ID_LENGTH = 64
         private const val MAX_PAGE_SIZE = 100
+
+        /** 单条想法内容上限（防超长文本无限入库）。 */
+        private const val MAX_CONTENT_LENGTH = 20000
     }
 }

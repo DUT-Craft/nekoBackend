@@ -3,6 +3,11 @@ package top.foxball.nekobackend.service.impl
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
+import jakarta.persistence.criteria.JoinType
+import jakarta.persistence.criteria.Predicate
 import top.foxball.nekobackend.datasource.jdbc.project.NeedMemberItem
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItem
 import top.foxball.nekobackend.datasource.jdbc.project.ObjectItemRepository
@@ -54,8 +59,10 @@ class ObjectItemServiceImpl(
 
     @Transactional(readOnly = true)
     override fun query(request: ObjectItemQueryRequest): List<ObjectItemResponse> {
-        return filterObjectItems(request)
-            .sortedBy { it.id ?: Int.MAX_VALUE }
+        return objectItemRepository.findAll(
+            buildSpecification(request),
+            Sort.by(Sort.Direction.ASC, ObjectItemSortProperty.ID.alias),
+        )
             .map { it.toResponse() }
             .toList()
     }
@@ -73,29 +80,28 @@ class ObjectItemServiceImpl(
         }
         val (property, direction) = parseSort(sort)
 
-        val sorted = filterObjectItems(request).let { all ->
-            val comparator: Comparator<ObjectItem> = when (property) {
-                ObjectItemSortProperty.ID -> compareBy { it.id ?: Int.MAX_VALUE }
-            }
-            if (direction == SortDirection.DESC) all.sortedWith(comparator.reversed()) else all.sortedWith(comparator)
-        }
-
-        val total = sorted.size.toLong()
-        val totalPages = if (total == 0L) 0 else ((total + size - 1) / size).toInt()
-        val fromIndex = minOf(page * size, sorted.size)
-        val toIndex = minOf(fromIndex + size, sorted.size)
-        val pageContent = sorted.subList(fromIndex, toIndex).map { it.toResponse() }
+        val pageResult = objectItemRepository.findAll(
+            buildSpecification(request),
+            PageRequest.of(
+                page,
+                size,
+                Sort.by(
+                    if (direction == SortDirection.DESC) Sort.Direction.DESC else Sort.Direction.ASC,
+                    property.alias,
+                ),
+            ),
+        )
 
         return ObjectItemPageVO(
-            content = pageContent,
-            totalElements = total,
-            totalPages = totalPages,
-            page = page,
+            content = pageResult.content.map { it.toResponse() },
+            totalElements = pageResult.totalElements,
+            totalPages = pageResult.totalPages,
+            page = pageResult.number,
             size = size,
         )
     }
 
-    private fun filterObjectItems(request: ObjectItemQueryRequest): List<ObjectItem> {
+    private fun buildSpecification(request: ObjectItemQueryRequest): Specification<ObjectItem> {
         val ids = normalizeIds(request.ids)
         val normalizedTitle = normalizeNullableText(request.title)
         val normalizedType = normalizeNullableText(request.type)
@@ -113,25 +119,69 @@ class ObjectItemServiceImpl(
         }
         val filterByStatus = requestedStatuses.isNotEmpty() || !SecurityContexts.isAdmin()
 
-        val source = if (ids.isNullOrEmpty()) {
-            objectItemRepository.findAll()
-        } else {
-            objectItemRepository.findAllById(ids).toList()
-        }
+        return Specification { root, query, criteriaBuilder ->
+            query.distinct(true)
+            val predicates = mutableListOf<Predicate>()
 
-        return source.asSequence()
-            .filter { normalizedTitle == null || it.title?.contains(normalizedTitle, ignoreCase = true) == true }
-            .filter { normalizedType == null || it.type?.equals(normalizedType, ignoreCase = true) == true }
-            .filter { !filterByStatus || it.status in visibleStatuses }
-            .filter { normalizedLeader == null || it.leader?.contains(normalizedLeader, ignoreCase = true) == true }
-            .filter { normalizedLeaderMcId == null || it.leaderMcId?.equals(normalizedLeaderMcId, ignoreCase = true) == true }
-            .filter { normalizedTags.isEmpty() || it.containsAllTags(normalizedTags) }
-            .toList()
+            if (!ids.isNullOrEmpty()) {
+                predicates += root.get<Int>("id").`in`(ids)
+            }
+            normalizedTitle?.let {
+                predicates += criteriaBuilder.like(
+                    criteriaBuilder.lower(root.get("title")),
+                    containsPattern(it),
+                    LIKE_ESCAPE_CHAR,
+                )
+            }
+            normalizedType?.let {
+                predicates += criteriaBuilder.equal(
+                    criteriaBuilder.lower(root.get("type")),
+                    it.lowercase(Locale.ROOT),
+                )
+            }
+            if (filterByStatus) {
+                predicates += root.get<ObjectItemStatus>("status").`in`(visibleStatuses)
+            }
+            normalizedLeader?.let {
+                predicates += criteriaBuilder.like(
+                    criteriaBuilder.lower(root.get("leader")),
+                    containsPattern(it),
+                    LIKE_ESCAPE_CHAR,
+                )
+            }
+            normalizedLeaderMcId?.let {
+                predicates += criteriaBuilder.equal(
+                    criteriaBuilder.lower(root.get("leaderMcId")),
+                    it.lowercase(Locale.ROOT),
+                )
+            }
+            normalizedTags.forEach { tag ->
+                val tagJoin = root.join<ObjectItem, String>("tags", JoinType.INNER)
+                predicates += criteriaBuilder.equal(
+                    criteriaBuilder.lower(tagJoin),
+                    tag.lowercase(Locale.ROOT),
+                )
+            }
+
+            criteriaBuilder.and(*predicates.toTypedArray())
+        }
     }
 
     /** 合并单状态 [status] 与多状态 [statuses] 为去重集合，两者均为空时返回空集表示不过滤。 */
     private fun normalizeStatuses(status: ObjectItemStatus?, statuses: List<ObjectItemStatus>?): Set<ObjectItemStatus> {
         return (listOfNotNull(status) + statuses.orEmpty()).toSet()
+    }
+
+    /** LIKE 转义符：与 [containsPattern] 配套传给 criteriaBuilder.like 的三参重载。 */
+    private val LIKE_ESCAPE_CHAR = '\\'
+
+    /** 生成"包含原文"的 LIKE 模式：转义 \% \_ \\，避免用户输入被当通配符放大结果集。 */
+    private fun containsPattern(value: String): String {
+        val escaped = value
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        return "%${escaped.lowercase(Locale.ROOT)}%"
     }
 
     private fun parseSort(sort: String): Pair<ObjectItemSortProperty, SortDirection> {
@@ -220,7 +270,11 @@ class ObjectItemServiceImpl(
             it.title = requireText(title, "项目标题不能为空", MAX_TITLE_LENGTH, "项目标题不能超过 $MAX_TITLE_LENGTH 个字符")
             it.type = requireText(type, "项目类型不能为空", MAX_TYPE_LENGTH, "项目类型不能超过 $MAX_TYPE_LENGTH 个字符")
             it.introduction = normalizeNullableText(introduction, MAX_INTRODUCTION_LENGTH, "项目简介不能超过 $MAX_INTRODUCTION_LENGTH 个字符")
-            it.description = normalizeNullableText(description)
+            it.description = normalizeNullableText(
+                description,
+                MAX_DESCRIPTION_LENGTH,
+                "项目详细介绍不能超过 $MAX_DESCRIPTION_LENGTH 个字符",
+            )
             // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
             // 强制进入待审核，避免投稿者绕过审核直接落库 APPROVED / IN_PROGRESS 等终态。
             it.status = ObjectItemStatus.PENDING
@@ -252,7 +306,13 @@ class ObjectItemServiceImpl(
         request.introduction?.let {
             introduction = normalizeNullableText(it, MAX_INTRODUCTION_LENGTH, "项目简介不能超过 $MAX_INTRODUCTION_LENGTH 个字符")
         }
-        request.description?.let { description = normalizeNullableText(it) }
+        request.description?.let {
+            description = normalizeNullableText(
+                it,
+                MAX_DESCRIPTION_LENGTH,
+                "项目详细介绍不能超过 $MAX_DESCRIPTION_LENGTH 个字符",
+            )
+        }
         request.status?.let { status = it }
         request.leader?.let {
             leader = normalizeNullableText(it, MAX_LEADER_LENGTH, "项目负责人不能超过 $MAX_LEADER_LENGTH 个字符")
@@ -379,13 +439,6 @@ class ObjectItemServiceImpl(
             .distinctBy { it.lowercase(Locale.ROOT) }
     }
 
-    private fun ObjectItem.containsAllTags(requiredTags: List<String>): Boolean {
-        val existingTags = tags.orEmpty()
-        return requiredTags.all { requiredTag ->
-            existingTags.any { it.equals(requiredTag, ignoreCase = true) }
-        }
-    }
-
     private fun ObjectItem.toResponse(): ObjectItemResponse {
         return ObjectItemResponse(
             id = id,
@@ -418,6 +471,10 @@ class ObjectItemServiceImpl(
         private const val MAX_TITLE_LENGTH = 128
         private const val MAX_TYPE_LENGTH = 64
         private const val MAX_INTRODUCTION_LENGTH = 255
+
+        /** 项目详细介绍上限（防超长文本无限入库）。 */
+        private const val MAX_DESCRIPTION_LENGTH = 50000
+
         private const val MAX_LEADER_LENGTH = 64
         private const val MAX_NEED_MEMBER_SIZE = 100
         private const val MAX_NEED_MEMBER_SKILL_LENGTH = 64

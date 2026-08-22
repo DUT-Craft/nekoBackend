@@ -59,7 +59,12 @@ class ObjectItemCommentServiceImpl(
                 MAX_NICK_NAME_LENGTH,
                 "评论者昵称不能超过 $MAX_NICK_NAME_LENGTH 个字符",
             )
-            it.content = requireText(request.content, "评论内容不能为空")
+            it.content = requireText(
+                request.content,
+                "评论内容不能为空",
+                MAX_CONTENT_LENGTH,
+                "评论内容不能超过 $MAX_CONTENT_LENGTH 个字符",
+            )
             // 公开投稿接口（/api/project/** 全量 permitAll）不允许客户端自选状态，
             // 强制进入待审核，审核通过后才会在公开列表展示。
             it.status = ObjectItemCommentStatus.PENDING
@@ -112,6 +117,10 @@ class ObjectItemCommentServiceImpl(
 
     private companion object {
         private const val MAX_NICK_NAME_LENGTH = 64
+
+        /** 单条评论内容上限（防超长文本入库拖慢列表与滥用存储）。 */
+        private const val MAX_CONTENT_LENGTH = 2000
+
         private val PUBLIC_STATUSES = setOf(
             ObjectItemStatus.APPROVED,
             ObjectItemStatus.PREPARING,

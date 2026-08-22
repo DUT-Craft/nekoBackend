@@ -42,10 +42,24 @@ class FileController(
         @PathVariable filename: String,
     ): ResponseEntity<StreamingResponseBody> {
         val storedFile = fileStorageService.load(year, month, day, filename)
+        val rawContentType = storedFile.contentType?.trim()?.lowercase() ?: ""
+        val isSafeImage = rawContentType.startsWith("image/") && !rawContentType.contains("svg")
         val contentType = runCatching {
-            storedFile.contentType?.let { MediaType.parseMediaType(it) }
-        }.getOrNull()
-            ?: MediaType.APPLICATION_OCTET_STREAM
+            if (isSafeImage) MediaType.parseMediaType(rawContentType) else MediaType.APPLICATION_OCTET_STREAM
+        }.getOrNull() ?: MediaType.APPLICATION_OCTET_STREAM
+
+        val disposition = if (isSafeImage) {
+            ContentDisposition.inline()
+                .filename(storedFile.filename, StandardCharsets.UTF_8)
+                .build()
+                .toString()
+        } else {
+            ContentDisposition.attachment()
+                .filename(storedFile.filename, StandardCharsets.UTF_8)
+                .build()
+                .toString()
+        }
+
         val body = StreamingResponseBody { output ->
             storedFile.resource.inputStream.use { input ->
                 input.copyTo(output)
@@ -55,13 +69,9 @@ class FileController(
         return ResponseEntity.ok()
             .contentType(contentType)
             .contentLength(storedFile.size)
-            .header(
-                HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.inline()
-                    .filename(storedFile.filename, StandardCharsets.UTF_8)
-                    .build()
-                    .toString()
-            )
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "default-src 'none'; media-src 'self'; img-src 'self' data:;")
             .body(body)
     }
 }

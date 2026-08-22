@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import top.foxball.nekobackend.datasource.jdbc.project.MindRepository
 import top.foxball.nekobackend.handlder.ParamErrorException
@@ -267,5 +268,42 @@ class ProjectAccessControlIntegrationTest(
                     "{\"nickName\":\"Visitor\",\"mcId\":\"visitor\",\"contact\":\"contact\",\"reason\":\"reason\",\"skill\":\"Builder\"}",
                 ),
         ).andExpect(status().isNotFound)
+    }
+
+    @Test
+    @Order(10)
+    fun `public project responses retain cover image and progress`() {
+        val coverImageUrl = "/file/2026/08/12/project-cover.png"
+        val project = objectItemService.save(
+            ObjectItemSaveRequest(
+                title = "Cover project",
+                type = "Build",
+                coverImageUrl = coverImageUrl,
+                progress = 68,
+                controlPassword = "project-control-password",
+            ),
+        )
+        val projectId = requireNotNull(project.id)
+        objectItemService.update(
+            projectId,
+            ObjectItemUpdateRequest(
+                status = top.foxball.nekobackend.datasource.jdbc.project.ObjectItemStatus.IN_PROGRESS,
+            ),
+        )
+
+        mockMvc.perform(get("/api/project/object-items/$projectId"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.coverImageUrl").value(coverImageUrl))
+            .andExpect(jsonPath("$.data.progress").value(68))
+
+        mockMvc.perform(
+            get("/api/project/object-items")
+                .param("ids", projectId.toString())
+                .param("page", "0")
+                .param("size", "1"),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.content[0].coverImageUrl").value(coverImageUrl))
+            .andExpect(jsonPath("$.data.content[0].progress").value(68))
     }
 }

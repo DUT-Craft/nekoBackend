@@ -13,6 +13,18 @@ docker compose ps
 curl http://localhost:8080/actuator/health
 ```
 
+The backend binds to the local machine only. If port `8080` is already occupied, choose
+another port before starting Compose and point the frontend at the same port:
+
+```powershell
+$env:BACKEND_PORT = "18080"
+docker compose up --build -d
+
+# Run this in the frontend repository.
+$env:NUXT_PUBLIC_API_BASE = "http://127.0.0.1:18080/api"
+npm run dev
+```
+
 Start the frontend in its repository with `npm ci` and `npm run dev`, then open
 `http://localhost:3000`. Its development API base is `http://127.0.0.1:8080/api`.
 
